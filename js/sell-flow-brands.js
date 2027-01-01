@@ -253,20 +253,17 @@ function getCatalogModelKey(model) {
 }
 
 function getBrandFallbackImage(brandName) {
-  const normalized = normalizeBrandName(brandName);
-  const imageMap = {
-    apple: 'https://images.unsplash.com/photo-1591337676887-a217a6970a8a?auto=format&fit=crop&w=900&q=80',
-    samsung: 'https://images.unsplash.com/photo-1610945265064-0e34e5519bbf?auto=format&fit=crop&w=900&q=80',
-    xiaomi: 'https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=900&q=80',
-    poco: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=80',
-    oneplus: 'https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=80',
-    motorola: 'https://images.unsplash.com/photo-1556656793-08538906a9f8?auto=format&fit=crop&w=900&q=80',
-    oppo: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=80',
-    nokia: 'https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?auto=format&fit=crop&w=900&q=80',
-    vivo: 'https://images.unsplash.com/photo-1601784551446-20c9e07d3f8b?auto=format&fit=crop&w=900&q=80'
-  };
+  return 'https://smartswap.store/assets/phones/phone-hero-1.png';
+}
 
-  return imageMap[normalized] || 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=80';
+function resolvePublicImageSource(src, fallback = 'https://smartswap.store/assets/phones/phone-hero-1.png') {
+  if (!src || typeof src !== 'string') return fallback;
+  const cleaned = src.trim();
+  if (!cleaned) return fallback;
+  if (/images\.unsplash\.com|source\.unsplash\.com|images\.googleapis\.com|images\.cloudinary\.com/.test(cleaned)) {
+    return fallback;
+  }
+  return cleaned;
 }
 
 // Read from the same catalog that admin.js writes to
@@ -337,14 +334,14 @@ function renderBrandCatalog(brandName, containerId){
   }
 
   container.innerHTML = phones.map(phone => {
-    const modelSlug = phone.id || phone.name.toLowerCase().replace(/\s+/g, '-');
+    const modelSlug = phone.id || String(phone.name || '').toLowerCase().replace(/\s+/g, '-');
     const brandKey = normalizeBrandName(phone.brand || brandName || '');
-    const imageSrc = phone.image || getBrandFallbackImage(brandKey);
-    const href = `../sell-flow/variant.html?model=${modelSlug}&brand=${encodeURIComponent(brandKey)}`;
+    const imageSrc = resolvePublicImageSource(phone.image, getBrandFallbackImage(brandKey));
+    const href = `../sell-flow/variant.html?model=${encodeURIComponent(modelSlug)}&brand=${encodeURIComponent(brandKey)}`;
     return `
       <a class="model-card" href="${href}">
-        <img src="${imageSrc}" alt="${phone.name}" />
-        <span>${phone.name}</span>
+        <img src="${imageSrc}" alt="${String(phone.name || '').replace(/"/g, '&quot;')}" />
+        <span>${String(phone.name || '')}</span>
       </a>
     `;
   }).join('');
@@ -386,22 +383,28 @@ function initBrandCatalog(){
     const containerId = gridElement.id || 'model-grid';
     renderBrandCatalog(brand, containerId);
     renderSellBenefits(gridElement);
-    const refreshFromCloud = async () => {
-      try {
-        const [phoneCatalog, sellCatalog] = await Promise.all([
-          window.swapioData?.loadPhoneCatalogFromCloud?.(),
-          window.swapioData?.loadSellCatalogFromCloud?.()
-        ]);
-        if (Array.isArray(phoneCatalog)) localStorage.setItem('swapioPhoneCatalog', JSON.stringify(phoneCatalog));
-        if (Array.isArray(sellCatalog)) localStorage.setItem('swapioSellCatalog', JSON.stringify(sellCatalog));
-        renderBrandCatalog(brand, containerId);
-        window.dispatchEvent(new Event('swapioCatalogUpdated'));
-      } catch (error) {
-        console.warn('Public sell catalog cloud sync failed.', error);
-      }
-    };
-    refreshFromCloud();
   }
+
+  // Always sync from cloud, even on pages without a [data-brand-catalog]
+  // element (e.g. sell-flow/brand.html), so sell-flow.js's listener fires.
+  (async () => {
+    try {
+      const [phoneCatalog, sellCatalog] = await Promise.all([
+        window.swapioData?.loadPhoneCatalogFromCloud?.(),
+        window.swapioData?.loadSellCatalogFromCloud?.()
+      ]);
+      if (Array.isArray(phoneCatalog)) localStorage.setItem('swapioPhoneCatalog', JSON.stringify(phoneCatalog));
+      if (Array.isArray(sellCatalog)) localStorage.setItem('swapioSellCatalog', JSON.stringify(sellCatalog));
+      if (gridElement) {
+        const brand = gridElement.getAttribute('data-brand-catalog');
+        const containerId = gridElement.id || 'model-grid';
+        renderBrandCatalog(brand, containerId);
+      }
+      window.dispatchEvent(new Event('swapioCatalogUpdated'));
+    } catch (error) {
+      console.warn('Public sell catalog cloud sync failed.', error);
+    }
+  })();
 }
 
 function renderSellBenefits(gridElement){

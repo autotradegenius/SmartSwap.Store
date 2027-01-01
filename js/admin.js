@@ -30,6 +30,32 @@ function saveProducts(products){
   }
   localStorage.setItem(productStoreKey, JSON.stringify(products));
 }
+function activeCatalogModels(models){
+  return models.filter(model => model.deleted !== true);
+}
+function deletedCatalogModels(models){
+  return models.filter(model => model.deleted === true);
+}
+function restoreCatalogModel(type, id){
+  const models = type === 'buy' ? readBuyModels() : readSellModels();
+  const model = models.find(entry => entry.id === id);
+  if(!model) return;
+  model.deleted = false;
+  model.hidden = false;
+  if(type === 'buy') saveBuyModels(models);
+  else saveSellModels(models);
+}
+async function persistProducts(products){
+  try {
+    const synced = await saveProducts(products);
+    if (synced === false) throw new Error('Firebase Firestore is not available or the admin account is not authorized.');
+    return true;
+  } catch (error) {
+    console.error('Product cloud save failed.', error);
+    window.alert(`The product was saved in this browser, but not to Firebase: ${error.message || 'cloud save failed'}`);
+    return false;
+  }
+}
 async function readSubmissions(){
   if(window.swapioData?.loadCustomerSubmissions) return window.swapioData.loadCustomerSubmissions();
   return [];
@@ -145,10 +171,9 @@ const catalogKey = 'swapioPhoneCatalog';
 const sellCatalogKey = 'swapioSellCatalog';
 const repairCatalogKey = 'swapioRepairCatalog';
 function modelIdentity(value, brand) {
-  const normalizedBrand = String(brand || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
-  let normalizedName = String(value || '').trim().toLowerCase();
-  const brandPrefix = new RegExp(`^${String(brand || '').trim()}[\\s-]+`, 'i');
-  normalizedName = normalizedName.replace(brandPrefix, '').replace(/[^a-z0-9]+/g, '');
+  const normalizedBrand = normalizeBrandLabel(brand).toLowerCase().replace(/[^a-z0-9]+/g, '');
+  let normalizedName = stripBrandPrefixFromName(value, brand).toLowerCase();
+  normalizedName = normalizedName.replace(/[^a-z0-9]+/g, '');
   return `${normalizedBrand}:${normalizedName}`;
 }
 function hasDuplicateModel(models, model, ignoredId = '') {
@@ -256,7 +281,7 @@ function renderRepairCatalog(){
   const list = document.getElementById('repairCatalogList');
   if(!list) return;
   const items = uniqueRepairPriceItems(readRepairCatalog().filter(item => !isRepairServiceRecord(item)));
-  list.innerHTML = items.length ? `<table class="inventory-table"><thead><tr><th>Service</th><th>Brand</th><th>Model</th><th>Description</th><th>Price</th><th>Time</th><th>Action</th></tr></thead><tbody>${items.map((item, index) => { const defaults = repairServiceDefaults(item.service); return `<tr><td>${item.service}</td><td>${item.brand}</td><td>${item.model}</td><td>${item.description || defaults.description || '-'}</td><td>${formatCurrency(item.price)}</td><td>${repairTimeLabel(item.time, defaults.time) || '-'}</td><td><button class="btn btn-ghost" type="button" data-edit-repair="${index}">Edit</button><button class="btn btn-ghost" type="button" data-delete-repair="${index}">Delete</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="admin-empty">No repair prices added yet.</p>';
+  list.innerHTML = items.length ? `<table class="inventory-table"><thead><tr><th>Service</th><th>Brand</th><th>Model</th><th>Description</th><th>Price</th><th>Time</th><th>Action</th></tr></thead><tbody>${items.map((item, index) => { const defaults = repairServiceDefaults(item.service); const unavailable = item.unavailable === true; return `<tr><td>${unavailable ? 'Model unavailable' : item.service}</td><td>${item.brand}</td><td>${item.model}</td><td>${unavailable ? (item.unavailableMessage || 'We do not repair this model currently.') : (item.description || defaults.description || '-')}</td><td>${unavailable ? '-' : formatCurrency(item.price)}</td><td>${unavailable ? '-' : (repairTimeLabel(item.time, defaults.time) || '-')}</td><td><button class="btn btn-ghost" type="button" data-edit-repair="${index}">Edit</button><button class="btn btn-ghost" type="button" data-delete-repair="${index}">Delete</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="admin-empty">No repair prices added yet.</p>';
 }
 function setupRepairCatalogManagement(){
   const form = document.getElementById('repairCatalogForm');
@@ -266,6 +291,9 @@ function setupRepairCatalogManagement(){
   if(!form || !list) return;
   const brandSelect = form.elements.brand;
   const modelSelect = form.elements.model;
+  const unavailableToggle = form.elements.unavailable;
+  const repairDetailFields = [form.elements.service, form.elements.price, form.elements.time];
+  const toggleRepairAvailability = () => repairDetailFields.forEach(field => { field.disabled = unavailableToggle.checked; field.required = !unavailableToggle.checked; });
   const models = [];
   [...(window.DEFAULT_MODELS || []), ...readSellCatalog(), ...readPhoneCatalog()].forEach(model => {
     if (!model?.brand || !model?.name) return;
@@ -280,14 +308,16 @@ function setupRepairCatalogManagement(){
     modelSelect.disabled = !brandSelect.value;
   };
   brandSelect.addEventListener('change', () => updateModels());
-  const reset = () => { form.reset(); form.elements.repairIndex.value = ''; updateModels(); form.querySelector('button[type="submit"]').textContent = 'Add repair price'; document.getElementById('cancelRepairEdit').hidden = true; };
-  form.addEventListener('submit', event => { event.preventDefault(); const data = Object.fromEntries(new FormData(form).entries()); data.updatedAt = Date.now(); data.time = repairTimeLabel(data.time); const index = data.repairIndex; delete data.repairIndex; const existing = readRepairCatalog(); const items = uniqueRepairPriceItems(existing.filter(item => !isRepairServiceRecord(item))); const duplicateIndex = items.findIndex((item, itemIndex) => (index === '' || itemIndex !== Number(index)) && repairPriceIdentity(item) === repairPriceIdentity(data)); if(duplicateIndex >= 0){ window.alert('This repair part already exists for this brand and model. Edit the existing row instead.'); return; } if(index === '') items.unshift(data); else items[Number(index)] = {...items[Number(index)], ...data}; Promise.resolve(saveRepairCatalog([...existing.filter(isRepairServiceRecord), ...items])).catch(error => console.warn('Repair catalog cloud sync failed.', error)); reset(); renderRepairCatalog(); });
+  unavailableToggle.addEventListener('change', toggleRepairAvailability);
+  toggleRepairAvailability();
+  const reset = () => { form.reset(); toggleRepairAvailability(); form.elements.repairIndex.value = ''; updateModels(); form.querySelector('button[type="submit"]').textContent = 'Add repair price'; document.getElementById('cancelRepairEdit').hidden = true; };
+  form.addEventListener('submit', event => { event.preventDefault(); const data = Object.fromEntries(new FormData(form).entries()); data.updatedAt = Date.now(); data.unavailable = form.elements.unavailable.checked; data.time = repairTimeLabel(data.time); if (data.unavailable) { data.service = '__model_unavailable__'; data.price = 0; data.unavailableMessage = 'We do not repair this model currently.'; } const index = data.repairIndex; delete data.repairIndex; const existing = readRepairCatalog(); const items = uniqueRepairPriceItems(existing.filter(item => !isRepairServiceRecord(item))); const duplicateIndex = items.findIndex((item, itemIndex) => (index === '' || itemIndex !== Number(index)) && repairPriceIdentity(item) === repairPriceIdentity(data)); if(duplicateIndex >= 0){ window.alert('This repair part already exists for this brand and model. Edit the existing row instead.'); return; } if(index === '') items.unshift(data); else items[Number(index)] = {...items[Number(index)], ...data}; Promise.resolve(saveRepairCatalog([...existing.filter(isRepairServiceRecord), ...items])).catch(error => console.warn('Repair catalog cloud sync failed.', error)); reset(); renderRepairCatalog(); });
   document.getElementById('cancelRepairEdit').addEventListener('click', reset);
   list.addEventListener('click', event => {
     const edit = event.target.closest('[data-edit-repair]');
     const remove = event.target.closest('[data-delete-repair]');
     const items = uniqueRepairPriceItems(readRepairCatalog().filter(item => !isRepairServiceRecord(item)));
-    if(edit){ const index = Number(edit.dataset.editRepair); const item = items[index]; brandSelect.value = item.brand || ''; updateModels(item.model); modelSelect.value = item.model || ''; Object.keys(item).forEach(key => { if(form.elements[key] && key !== 'brand' && key !== 'model') form.elements[key].value = item[key]; }); form.elements.repairIndex.value = index; form.querySelector('button[type="submit"]').textContent = 'Update repair price'; document.getElementById('cancelRepairEdit').hidden = false; form.scrollIntoView({behavior:'smooth', block:'center'}); }
+    if(edit){ const index = Number(edit.dataset.editRepair); const item = items[index]; brandSelect.value = item.brand || ''; updateModels(item.model); modelSelect.value = item.model || ''; form.elements.unavailable.checked = item.unavailable === true; toggleRepairAvailability(); Object.keys(item).forEach(key => { if(form.elements[key] && key !== 'brand' && key !== 'model' && key !== 'unavailable') form.elements[key].value = item[key]; }); form.elements.repairIndex.value = index; form.querySelector('button[type="submit"]').textContent = 'Update repair price'; document.getElementById('cancelRepairEdit').hidden = false; form.scrollIntoView({behavior:'smooth', block:'center'}); }
     if(remove){ const index = Number(remove.dataset.deleteRepair); if(!window.confirm(`Delete ${items[index].service} price for ${items[index].model}?`)) return; items.splice(index, 1); Promise.resolve(saveRepairCatalog([...readRepairCatalog().filter(isRepairServiceRecord), ...items])).catch(error => console.warn('Repair catalog cloud sync failed.', error)); renderRepairCatalog(); }
   });
   if(serviceForm && serviceList){
@@ -764,6 +794,11 @@ function generateBillHtml(bill, saveState = {}) {
       <span class="save-tag">${localSaved ? '✓ Backed up on PC' : '⚠ PC backup failed'}</span>
       <span class="save-tag">${driveSaved ? '✓ Copied to Drive' : '⏳ Drive + Gmail pending'}</span>
     </div>
+    <div class="save-row">
+      <span class="save-tag ${firebaseSaved ? 'success' : 'warning'}">${firebaseSaved ? '✓ Saved to Firebase' : '⚠ Firebase save failed'}</span>
+      <span class="save-tag ${localSaved ? 'success' : 'warning'}">${localSaved ? '✓ Backed up on PC' : '⚠ PC backup failed'}</span>
+      <span class="save-tag ${driveSaved ? 'success' : 'pending'}">${driveSaved ? '✓ Copied to Drive + emailed to admin' : '⏳ Drive + Gmail pending'}</span>
+    </div>
   `;
 }
 function showBillPreview(bill){
@@ -776,7 +811,7 @@ function printCurrentBill(){
   const preview = document.getElementById('billingPrintPreview');
   if (!preview || !preview.innerHTML.trim()) return;
   const previousTitle = document.title;
-  document.title = 'SmartSwap Invoice';
+  document.title = '';
   window.print();
   setTimeout(() => { document.title = previousTitle; }, 300);
 }
@@ -966,7 +1001,7 @@ function renderAdminProducts(){
     </article>`).join('') : '<p class="admin-empty">No admin products added yet.</p>';
 }
 
-let adminRequestType = 'sell';
+let adminRequestType = 'all';
 let adminRequestStatus = 'all';
 let adminRequestDate = 'all';
 let adminSubmissionsCache = [];
@@ -1038,7 +1073,7 @@ function requestDetailMarkup(item){
 function renderAdminSubmissionTabs(submissions){
   document.querySelectorAll('[data-request-type]').forEach(tab => {
     const type = tab.dataset.requestType;
-    const count = submissions.filter(item => submissionType(item) === type).length;
+    const count = type === 'all' ? submissions.length : submissions.filter(item => submissionType(item) === type).length;
     tab.querySelector('span').textContent = count;
     const active = type === adminRequestType;
     tab.classList.toggle('active', active);
@@ -1059,9 +1094,11 @@ async function renderAdminSubmissions(){
     }
     renderAdminSubmissionTabs(adminSubmissionsCache);
     const selectedDate = adminRequestDate === 'today' ? adminDateKey() : adminRequestDate === 'yesterday' ? adminDateKey(-1) : adminRequestDate;
-    const filtered = adminSubmissionsCache.filter(item => submissionType(item) === adminRequestType && (adminRequestStatus === 'all' || submissionStatus(item) === adminRequestStatus) && (selectedDate === 'all' || submissionDateKey(item.createdAt) === selectedDate));
+    const filtered = adminSubmissionsCache
+      .filter(item => (adminRequestType === 'all' || submissionType(item) === adminRequestType) && (adminRequestStatus === 'all' || submissionStatus(item) === adminRequestStatus) && (selectedDate === 'all' || submissionDateKey(item.createdAt) === selectedDate))
+      .sort((first, second) => (Number(second.createdAt) || new Date(second.createdAt).getTime() || 0) - (Number(first.createdAt) || new Date(first.createdAt).getTime() || 0));
     const summary = document.getElementById('requestSummary');
-    if(summary) summary.textContent = `${adminRequestType.charAt(0).toUpperCase() + adminRequestType.slice(1)} queue · Total: ${filtered.length} · New: ${filtered.filter(item => submissionStatus(item) === 'new').length} · In progress: ${filtered.filter(item => submissionStatus(item) === 'in-progress').length} · Completed: ${filtered.filter(item => submissionStatus(item) === 'completed').length}`;
+    if(summary) summary.textContent = `${adminRequestType === 'all' ? 'All requests' : adminRequestType.charAt(0).toUpperCase() + adminRequestType.slice(1) + ' queue'} · Total: ${filtered.length} · New: ${filtered.filter(item => submissionStatus(item) === 'new').length} · In progress: ${filtered.filter(item => submissionStatus(item) === 'in-progress').length} · Completed: ${filtered.filter(item => submissionStatus(item) === 'completed').length}`;
     list.innerHTML = filtered.length ? filtered.map(item => {
       const requestNumber = submissionRequestNumber(item);
       const details = Object.entries(item).filter(([key, value]) => !['type', 'name', 'phone', 'customerPhone', 'email', 'createdAt', 'photos', 'status', 'requestNumber', 'id'].includes(key) && value !== '').map(([key, value]) => `<span><strong>${key.replace(/([A-Z])/g, ' $1')}</strong>${typeof value === 'object' ? JSON.stringify(value) : value}</span>`).join('');
@@ -1077,14 +1114,12 @@ const adminCatalogViews = { buy: null, sell: null, buyOpen: true, sellOpen: true
 
 function catalogBrandLabel(model){
   if (/^poco\b/i.test(String(model.name || '').trim())) return 'Poco';
-  const brand = String(model.brand || '').trim();
-  if(brand) return brand.charAt(0).toUpperCase() + brand.slice(1);
-  const specBrand = String(model.spec || '').split('·').pop().trim();
-  return specBrand || 'Other';
+  const brand = normalizeBrandLabel(String(model.brand || '').trim()) || normalizeBrandLabel(String(model.spec || '').split('·').pop().trim());
+  return brand || 'Other';
 }
 
 function catalogModelBrand(model){
-  return model.brand || String(model.spec || '').split('·').pop().trim();
+  return normalizeBrandLabel(model.brand || String(model.spec || '').split('·').pop().trim());
 }
 
 function catalogVariantSummary(model){
@@ -1110,7 +1145,7 @@ function catalogModelSearchResults(type, query, scope, view = null){
 }
 
 function getCatalogBuyModels(){
-  const buyModels = readBuyModels().map(model => ({...model, custom:false}));
+  const buyModels = activeCatalogModels(readBuyModels()).map(model => ({...model, custom:false}));
   const customProducts = readProducts().map((product, index) => ({
     ...product,
     customIndex: index,
@@ -1120,16 +1155,16 @@ function getCatalogBuyModels(){
     price: product.price,
     grade: product.grade || 'Superb',
     warranty: product.warranty || '30-day'
-  }));
+  })).filter(product => product.deleted !== true);
   return [...buyModels, ...customProducts].filter((model, index, all) => all.findIndex(candidate => modelIdentity(candidate.name, catalogModelBrand(candidate)) === modelIdentity(model.name, catalogModelBrand(model))) === index);
 }
 
 function getCatalogSellModels(){
-  return uniqueModels(readSellModels());
+  return activeCatalogModels(uniqueModels(readSellModels()));
 }
 
 function getCatalogBuyModelsForSearch(){
-  const buyModels = readBuyModels().map(model => ({...model, custom:false}));
+  const buyModels = activeCatalogModels(readBuyModels()).map(model => ({...model, custom:false}));
   const customProducts = readProducts().map((product, index) => ({
     ...product,
     customIndex: index,
@@ -1139,12 +1174,12 @@ function getCatalogBuyModelsForSearch(){
     price: product.price,
     grade: product.grade || 'Superb',
     warranty: product.warranty || '30-day'
-  }));
+  })).filter(product => product.deleted !== true);
   return [...buyModels, ...customProducts].filter((model, index, all) => all.findIndex(candidate => modelIdentity(candidate.name, catalogModelBrand(candidate)) === modelIdentity(model.name, catalogModelBrand(model))) === index);
 }
 
 function getCatalogSellModelsForSearch(){
-  return uniqueModels(readSellModels());
+  return activeCatalogModels(uniqueModels(readSellModels()));
 }
 
 function renderCatalogSearchResults(typeName, query, scope, view, results){
@@ -1230,6 +1265,18 @@ function renderCatalogModels(list, models, type, view){
     ${rows || '<p class="admin-empty">No models in this brand.</p>'}`;
 }
 
+function renderDeletedCatalogModels(list, models, type){
+  const rows = models.map(model => {
+    const ref = model.custom ? `${type}:custom:${model.customIndex}` : `${type}:${model.id}`;
+    return `<article class="admin-item" data-deleted-catalog-type="${type}">
+      ${model.image ? `<img src="${model.image}" alt="${model.name}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;">` : '<div class="admin-thumb">PHONE</div>'}
+      <div><h4>${model.name}</h4><p>${catalogBrandLabel(model)} · ${catalogVariantSummary(model)}</p></div>
+      <button class="btn btn-ghost" type="button" data-restore-catalog="${ref}">Restore</button>
+    </article>`;
+  }).join('');
+  list.innerHTML = rows || '<p class="admin-empty">No deleted models.</p>';
+}
+
 // Show all sell models through a brand-first browser.
 function renderAdminSellModels(){
   const list = document.getElementById('adminSellModels');
@@ -1271,7 +1318,7 @@ function renderAdminBuyModels(){
     price: product.price,
     grade: product.grade || 'Superb',
     warranty: product.warranty || '30-day'
-  }));
+  })).filter(product => product.deleted !== true);
   const models = [...buyModels, ...customProducts].filter((model, index, all) => all.findIndex(candidate => modelIdentity(candidate.name, catalogModelBrand(candidate)) === modelIdentity(model.name, catalogModelBrand(model))) === index);
   if(!models.length){
     list.innerHTML = '<p class="admin-empty">No phones in buy catalog yet. Use "Add phone" above.</p>';
@@ -1282,6 +1329,26 @@ function renderAdminBuyModels(){
   } else {
     renderCatalogBrandPicker(list, models, 'buy', 'buy phone');
   }
+}
+
+function renderAdminBuyDeletedModels(){
+  const list = document.getElementById('adminBuyDeletedModels');
+  if(!list) return;
+  const canonical = deletedCatalogModels(readBuyModels()).map(model => ({...model, custom:false}));
+  const custom = readProducts().map((product, index) => ({
+    ...product,
+    customIndex: index,
+    custom: true,
+    image: product.frontImage || product.photos?.[0] || '',
+    spec: product.details || `${product.brand} · Added phone`
+  })).filter(product => product.deleted === true);
+  renderDeletedCatalogModels(list, [...canonical, ...custom], 'buy');
+}
+
+function renderAdminSellDeletedModels(){
+  const list = document.getElementById('adminSellDeletedModels');
+  if(!list) return;
+  renderDeletedCatalogModels(list, deletedCatalogModels(uniqueModels(readSellModels())), 'sell');
 }
 
 function readPhoneCatalog(){
@@ -1362,6 +1429,8 @@ function setupAdmin(){
     renderAdminProducts();
     renderAdminBuyModels();
     renderAdminSellModels();
+    renderAdminBuyDeletedModels();
+    renderAdminSellDeletedModels();
     renderAdminSubmissions();
     renderInventory();
     renderReturns();
@@ -1394,7 +1463,7 @@ function setupAdmin(){
       // Load cloud data from Firestore
       await loadAllDataFromCloud();
       
-      renderAdminProducts(); renderAdminBuyModels(); renderAdminSellModels(); renderAdminSubmissions();
+      renderAdminProducts(); renderAdminBuyModels(); renderAdminSellModels(); renderAdminBuyDeletedModels(); renderAdminSellDeletedModels(); renderAdminSubmissions();
     });
   } else {
     login.hidden = false;
@@ -1427,7 +1496,7 @@ function setupAdmin(){
       // Load cloud data from Firestore
       await loadAllDataFromCloud();
       
-      login.hidden = true; dashboard.hidden = false; renderAdminProducts(); renderAdminBuyModels(); renderAdminSellModels(); renderAdminSubmissions();
+      login.hidden = true; dashboard.hidden = false; renderAdminProducts(); renderAdminBuyModels(); renderAdminSellModels(); renderAdminBuyDeletedModels(); renderAdminSellDeletedModels(); renderAdminSubmissions();
     } catch (error) {
       showAdminMessage(error.message || 'Admin login failed.');
     }
@@ -1495,6 +1564,25 @@ function setupAdmin(){
     if(!checkbox.checked) priceInput.value = '';
   }));
 
+  function formatMemoryValue(value){
+    const clean = String(value || '').trim();
+    return clean && /^\d+(?:\.\d+)?$/.test(clean) ? `${clean} GB` : clean;
+  }
+
+  function splitStorageVariant(variant){
+    const ram = String(variant?.ram || '').trim();
+    const memory = String(variant?.memory || '').trim();
+    if(ram || memory) return {ram, memory};
+    const parts = String(variant?.storage || '').split('/').map(value => value.trim());
+    return parts.length > 1 ? {ram: parts[0], memory: parts.slice(1).join('/')} : {ram: '', memory: parts[0]};
+  }
+
+  function storageVariantKey(variant){
+    const split = splitStorageVariant(variant);
+    const clean = value => String(value || '').replace(/\s*GB\b/gi, '').trim();
+    return `${clean(split.ram)}/${clean(split.memory)}`;
+  }
+
   function getModelStorageVariants(model){
     if(Array.isArray(model.storageVariants) && model.storageVariants.length) return model.storageVariants;
     if(Array.isArray(model.storageOptions) && model.storageOptions.length){
@@ -1508,7 +1596,8 @@ function setupAdmin(){
   function ensureCustomStorageRows(count){
     const list = productForm.querySelector('.storage-variant-list');
     const current = list.querySelectorAll('input[data-custom-storage="true"]').length;
-    for(let index = current + 1; index <= count; index++){
+    const requested = Math.min(Number(count) || 0, 6);
+    for(let index = current + 1; index <= requested; index++){
       const key = `custom-${index}`;
       list.insertAdjacentHTML('beforeend', `<label class="storage-variant-row custom-storage-row"><input type="checkbox" name="storageVariant" value="${key}" data-custom-storage="true"><input class="storage-variant-name" data-storage-name="${key}" type="text" placeholder="e.g. 128 GB"><span class="storage-price-label">Custom variant price (₹)</span><input class="storage-price" data-storage-price="${key}" aria-label="Custom variant price" type="number" min="0" placeholder="Enter price" disabled></label>`);
       const checkbox = list.querySelector(`input[value="${key}"]`);
@@ -1523,19 +1612,26 @@ function setupAdmin(){
   function fillStorageVariants(model){
     const variants = getModelStorageVariants(model);
     const fixedValues = new Set(['2/32', '4/64', '6/128', '6/256', '8/256', '8/512']);
-    const customVariants = variants.filter(item => !fixedValues.has(String(item.storage)));
+    const customVariants = variants.filter(item => !fixedValues.has(storageVariantKey(item)));
     ensureCustomStorageRows(customVariants.length);
     let customIndex = 0;
     productForm.querySelectorAll('input[name="storageVariant"]').forEach(checkbox => {
       const customName = checkbox.dataset.customStorage === 'true' ? productForm.querySelector(`[data-storage-name="${checkbox.value}"]`) : null;
+      const ramInput = productForm.querySelector(`[data-storage-ram="${checkbox.value}"]`);
+      const memoryInput = productForm.querySelector(`[data-storage-memory="${checkbox.value}"]`);
       const stored = checkbox.dataset.customStorage === 'true'
         ? customVariants[customIndex++]
-        : variants.find(item => String(item.storage) === checkbox.value);
+        : variants.find(item => storageVariantKey(item) === checkbox.value);
       checkbox.checked = Boolean(stored);
       const priceInput = productForm.querySelector(`[data-storage-price="${checkbox.value}"]`);
       priceInput.disabled = !stored;
       priceInput.value = stored ? stored.price : '';
       if(customName) customName.value = stored ? stored.storage : '';
+      if(ramInput || memoryInput){
+        const split = splitStorageVariant(stored || {storage: ''});
+        if(ramInput) ramInput.value = split.ram;
+        if(memoryInput) memoryInput.value = split.memory;
+      }
     });
   }
 
@@ -1585,6 +1681,7 @@ function setupAdmin(){
   }
 
   cancelEdit.addEventListener('click', resetProductForm);
+
   productForm.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -1595,14 +1692,29 @@ function setupAdmin(){
     if(data.brand === 'OTHER'){
       data.brand = data.otherBrandName || 'Other';
     }
+    data.brand = normalizeBrandLabel(data.brand || '');
+    data.name = stripBrandPrefixFromName(data.name, data.brand);
     delete data.otherBrandName;
     const storageVariants = Array.from(productForm.querySelectorAll('input[name="storageVariant"]:checked')).map(checkbox => {
       const priceInput = productForm.querySelector(`[data-storage-price="${checkbox.value}"]`);
       const nameInput = checkbox.dataset.customStorage === 'true' ? productForm.querySelector(`[data-storage-name="${checkbox.value}"]`) : null;
-      return {storage: nameInput ? nameInput.value.trim() : checkbox.value, price: priceInput.value};
+      const ramInput = productForm.querySelector(`[data-storage-ram="${checkbox.value}"]`);
+      const memoryInput = productForm.querySelector(`[data-storage-memory="${checkbox.value}"]`);
+      const ram = ramInput ? formatMemoryValue(ramInput.value) : '';
+      const memory = memoryInput ? formatMemoryValue(memoryInput.value) : '';
+      const storageFromValue = String(checkbox.value || '').trim();
+      let storage = nameInput ? nameInput.value.trim() : '';
+      if(!storage) {
+        const split = splitStorageVariant({ storage: storageFromValue, ram, memory });
+        storage = [split.ram, split.memory].filter(Boolean).join(' / ');
+      }
+      if(!storage) {
+        storage = storageFromValue;
+      }
+      return {storage, ram, memory, price: priceInput.value};
     });
     if(!storageVariants.length || storageVariants.some(item => !item.storage || item.price === '')){
-      window.alert('Select at least one storage variant, enter its name if custom, and add its price.');
+      window.alert('Select at least one variant, add its memory (or custom name), and enter its price.');
       return;
     }
     data.storageVariants = storageVariants;
@@ -1663,7 +1775,7 @@ function setupAdmin(){
       data.backImage = backImage || product.backImage || '';
       data.visible = product.visible;
       products[productIndex] = data;
-      saveProducts(products);
+      if(!await persistProducts(products)) return;
     } else if(editIndex.startsWith('buy:')){
       const buyModels = readBuyModels();
       const buyId = editIndex.slice(4);
@@ -1761,7 +1873,8 @@ function setupAdmin(){
       data.visible = true;
       products.unshift(data);
     }
-    saveProducts(products); resetProductForm(); renderAdminProducts(); renderAdminBuyModels(); renderAdminSellModels();
+    if(!await persistProducts(products)) return;
+    resetProductForm(); renderAdminProducts(); renderAdminBuyModels(); renderAdminSellModels(); renderAdminBuyDeletedModels(); renderAdminSellDeletedModels();
   });
   document.getElementById('addBuyPhoneBtn').addEventListener('click', () => {
     resetProductForm();
@@ -1789,6 +1902,7 @@ function setupAdmin(){
       }
       saveBuyModels(models);
       renderAdminBuyModels();
+      renderAdminBuyDeletedModels();
       return;
     }
     if(presetRemove){
@@ -1800,14 +1914,21 @@ function setupAdmin(){
       localStorage.setItem('swapioBuyModels', JSON.stringify(overrides));
       if (model) saveBuyModels([...readBuyModels(), {...model, hidden:true}]);
       renderAdminBuyModels();
+      renderAdminBuyDeletedModels();
       return;
     }
     if(toggle || remove){
       const products = readProducts();
       if(toggle) products[Number(toggle.dataset.toggleProduct)].visible = !products[Number(toggle.dataset.toggleProduct)].visible;
-      if(remove) products.splice(Number(remove.dataset.deleteProduct), 1);
-      saveProducts(products);
+      if(remove){
+        const product = products[Number(remove.dataset.deleteProduct)];
+        if(!window.confirm(`Remove "${product?.name || 'this phone'}"?`)) return;
+        product.deleted = true;
+        product.deletedAt = Date.now();
+      }
+      persistProducts(products);
       renderAdminBuyModels();
+      renderAdminBuyDeletedModels();
       return;
     }
     const row = event.target.closest('[data-buy-type]');
@@ -1817,33 +1938,11 @@ function setupAdmin(){
     if(type === 'custom'){
       const product = readProducts()[Number(ref)];
       if(!product) return;
-      productForm.elements.name.value = product.name;
-      productForm.elements.grade.value = product.grade || '';
-      productForm.elements.warranty.value = product.warranty || '';
-      fillStorageVariants(product);
-      productForm.elements.editIndex.value = `custom:${ref}`;
-      setBrandSelectValue(product.brand);
-      productForm.elements.frontPhoto.value = '';
-      productForm.elements.backPhoto.value = '';
-      productFormTitle.textContent = 'Edit phone';
-      productForm.querySelector('button[type="submit"]').textContent = 'Update phone';
-      cancelEdit.hidden = false;
-      productForm.scrollIntoView({behavior:'smooth', block:'center'});
+      loadCatalogModelIntoForm('buy', product, `custom:${ref}`, 'Edit phone');
     } else {
       const model = readBuyModels().find(entry => entry.id === ref);
       if(!model) return;
-      productForm.elements.name.value = model.name;
-      setBrandSelectValue(model.brand || brandFromSpec(model.spec));
-      fillStorageVariants(model);
-      productForm.elements.grade.value = model.grade || '';
-      productForm.elements.warranty.value = model.warranty || '';
-      productForm.elements.editIndex.value = `buy:${model.id}`;
-      productForm.elements.frontPhoto.value = '';
-      productForm.elements.backPhoto.value = '';
-      productFormTitle.textContent = 'Edit buy phone';
-      productForm.querySelector('button[type="submit"]').textContent = 'Update buy phone';
-      cancelEdit.hidden = false;
-      productForm.scrollIntoView({behavior:'smooth', block:'center'});
+      loadCatalogModelIntoForm('buy', model, `buy:${model.id}`, 'Edit buy phone');
     }
   });
         document.getElementById('adminSellModels').addEventListener('click', event => {
@@ -1862,24 +1961,39 @@ function setupAdmin(){
       }
       saveSellModels(models);
       renderAdminSellModels();
+      renderAdminSellDeletedModels();
       return;
     }
     const row = event.target.closest('[data-sell-type]');
     if(!row) return;
     const model = readSellModels().find(entry => entry.id === row.dataset.sellRef);
     if(!model) return;
-    productForm.elements.name.value = model.name;
-    setBrandSelectValue(model.brand || brandFromSpec(model.spec));
-    productForm.elements.grade.value = model.grade || '';
-    productForm.elements.warranty.value = model.warranty || '';
-    fillStorageVariants(model);
-    productForm.elements.frontPhoto.value = '';
-    productForm.elements.backPhoto.value = '';
-    productForm.elements.editIndex.value = `sell:${model.id}`;
-    productFormTitle.textContent = 'Edit sell phone';
-    productForm.querySelector('button[type="submit"]').textContent = 'Update sell phone';
-    cancelEdit.hidden = false;
-    productForm.scrollIntoView({behavior:'smooth', block:'center'});
+    loadCatalogModelIntoForm('sell', model, `sell:${model.id}`, 'Edit sell phone');
+  });
+  document.getElementById('adminBuyDeletedModels').addEventListener('click', event => {
+    const restore = event.target.closest('[data-restore-catalog^="buy:"]');
+    if(!restore) return;
+    const ref = restore.dataset.restoreCatalog.slice(4);
+    if(ref.startsWith('custom:')){
+      const products = readProducts();
+      const product = products[Number(ref.slice(7))];
+      if(!product) return;
+      product.deleted = false;
+      delete product.deletedAt;
+      product.visible = true;
+      persistProducts(products);
+    } else {
+      restoreCatalogModel('buy', ref);
+    }
+    renderAdminBuyDeletedModels();
+    renderAdminBuyModels();
+  });
+  document.getElementById('adminSellDeletedModels').addEventListener('click', event => {
+    const restore = event.target.closest('[data-restore-catalog^="sell:"]');
+    if(!restore) return;
+    restoreCatalogModel('sell', restore.dataset.restoreCatalog.slice(5));
+    renderAdminSellDeletedModels();
+    renderAdminSellModels();
   });
     document.getElementById('addSellPhoneBtn').addEventListener('click', () => {
     resetProductForm();
@@ -2130,6 +2244,12 @@ function setupAdmin(){
     });
     return `BILL-${String(highest + 1).padStart(4, '0')}`;
   }
+  async function reserveNextBillNumber(){
+    if (window.swapioData && typeof window.swapioData.reserveNextBillNumber === 'function') {
+      return window.swapioData.reserveNextBillNumber();
+    }
+    return generateNextBillNumber();
+  }
   function populateBillingModelOptions(){
     const inventory = readInventory();
     const modelNames = [...new Set(
@@ -2242,6 +2362,7 @@ function setupAdmin(){
       paymentMethod: data.paymentMethod,
       saleDate: data.saleDate,
       notes: data.notes || '',
+      taxInclusive: true,
       createdAt: new Date().toISOString(),
       items: draftItems.map(item => ({
         model: item.model,
@@ -2281,7 +2402,6 @@ function setupAdmin(){
       targetItem.saleDate = data.saleDate;
       targetItem.buyer = data.customerName;
       targetItem.buyerPhone = data.customerPhone || '';
-      targetItem.buyerAddress = data.customerAddress || '';
       targetItem.billNumber = normalized.billNumber;
       targetItem.imei = item.imei;
       targetItem.quantity = item.qty;

@@ -4,7 +4,11 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function isAdmin() {
       return request.auth != null
-        && (request.auth.token.admin == true || request.auth.token.email == 'nitindager72@gmail.com');
+        && (
+          request.auth.token.admin == true
+          || request.auth.token.email == 'nitindager72@gmail.com'
+          || request.auth.token.email == 'admin@swapio.com'
+        );
     }
 
     match /admin/catalog {
@@ -27,8 +31,23 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /admin/repairCatalog {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     match /admin/recycleCatalog {
       allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /admin/billingCounter {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /admin/bills {
+      allow read: if isAdmin();
       allow write: if isAdmin();
     }
 
@@ -42,7 +61,7 @@ service cloud.firestore {
 
     match /submissions/{submissionId} {
       allow create: if request.resource.data.type in ['sell', 'repair', 'order', 'damaged-phone']
-        && request.resource.data.customerPhone is string
+        && (request.resource.data.customerPhone is string || request.resource.data.phone is string)
         && request.resource.data.createdAt is number;
       allow read, update, delete: if isAdmin();
     }

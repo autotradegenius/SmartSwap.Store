@@ -7,7 +7,7 @@
     "cleanUrls": true,
     "ignore": [
       "firebase.json",
-      "serviceAccountKey.json",
+      "**/serviceAccountKey.json",
       "**/.*",
       "**/node_modules/**"
     ],

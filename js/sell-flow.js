@@ -253,6 +253,16 @@
     return brand;
   }
 
+  function resolvePublicImageSource(src, fallback = 'https://smartswap.store/assets/phones/phone-hero-1.png') {
+    if (!src || typeof src !== 'string') return fallback;
+    const cleaned = src.trim();
+    if (!cleaned) return fallback;
+    if (/images\.unsplash\.com|source\.unsplash\.com|images\.googleapis\.com|images\.cloudinary\.com/.test(cleaned)) {
+      return fallback;
+    }
+    return cleaned;
+  }
+
   function formatPrice(value) {
     const amount = Number(value || 0);
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount);
@@ -264,7 +274,7 @@
     const priceEl = document.getElementById('sellFlowModelPrice');
     const metaEl = document.getElementById('sellFlowModelMeta');
     if (titleEl) titleEl.textContent = `Sell Old ${model.name}`;
-    if (imageEl) imageEl.src = model.image || imageEl.src;
+    if (imageEl) imageEl.src = resolvePublicImageSource(model.image, imageEl.src || 'https://smartswap.store/assets/phones/phone-hero-1.png');
     if (priceEl) priceEl.textContent = formatPrice(model.price);
     if (metaEl) metaEl.textContent = `${(Number(model.price) > 10000 ? '11860+' : '1600+') } already sold on SmartSwap`;
     const button = document.querySelector('.btn-coral-lg');
@@ -298,10 +308,11 @@
 
     grid.innerHTML = models.map(model => {
       const href = `variant.html?model=${encodeURIComponent(model.id)}&brand=${encodeURIComponent(model.brand)}${damageMode ? '&damage=1' : ''}`;
+      const imageSrc = resolvePublicImageSource(model.image, 'https://smartswap.store/assets/phones/phone-hero-1.png');
       return `
         <a class="model-card" href="${href}">
-          <img src="${model.image || 'https://images.unsplash.com/photo-1573148195906-32dffe7b9d38?auto=format&fit=crop&w=500&q=80'}" alt="${model.name}" />
-          <span>${model.name}</span>
+          <img src="${imageSrc}" alt="${String(model.name || '').replace(/"/g, '&quot;')}" />
+          <span>${String(model.name || '')}</span>
         </a>
       `;
     }).join('');
@@ -382,7 +393,7 @@
 
   function getModelStorageOptions(model) {
     const selectedVariants = Array.isArray(model.storageVariants)
-      ? model.storageVariants.map(item => String(item.storage || '').trim()).filter(Boolean)
+      ? model.storageVariants.map(formatStorageVariantLabel).filter(Boolean)
       : [];
 
     if (selectedVariants.length) return [...new Set(selectedVariants)];
@@ -407,6 +418,14 @@
     return storedVariant && storedVariant.price !== '' && storedVariant.price != null
       ? Number(storedVariant.price)
       : getModelMemoryPrice(model, storage);
+  }
+
+  function formatStorageVariantLabel(variant){
+    if(typeof variant === 'string') return variant;
+    const ram = String(variant?.ram || '').trim();
+    const memory = String(variant?.memory || '').trim();
+    if(ram || memory) return [ram, memory].filter(Boolean).join(' / ');
+    return String(variant?.storage || '').trim();
   }
 
   function buildVariantPage() {

@@ -274,24 +274,38 @@ header{
 .damaged-brand-mark img{width:29px;height:29px;object-fit:contain;}
 .damaged-brand-mark strong{display:none;font-size:13px;}
 .damaged-select{width:100%;max-width:420px;border:1px solid var(--line-light);border-radius:8px;padding:13px 14px;background:#fff;color:var(--ink);font:inherit;}
-.cashify-hero-right{display:flex;justify-content:center;align-items:flex-start;align-self:start;padding-top:68px;transform:none;}
+.cashify-hero-right{display:flex;justify-content:center;align-items:flex-start;align-self:start;padding-top:28px;transform:none;}
 .cashify-portrait-wrap{
-  position:relative;width:420px;height:420px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:visible;
+  position:relative;width:min(620px, 88vw);height:500px;display:flex;align-items:center;justify-content:center;overflow:visible;background:transparent;
+  transform:translateX(-30px);
 }
 .cashify-circle{
-  position:absolute;inset:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%, #6ae0ce 0%, #3bb8b0 38%, #1ea3a2 65%, #0d7d8d 100%);
-  box-shadow:inset 0 0 0 20px rgba(255,255,255,.08);
+  display:none;
 }
-.cashify-portrait-wrap img{
-  position:relative;z-index:1;width:72%;height:72%;object-fit:cover;border-radius:50%;border:10px solid rgba(255,255,255,.7);
-  box-shadow:0 18px 30px rgba(30,80,84,.18);
+.cashify-portrait-wrap::before{
+  display:none;
+}
+.cashify-device-stack{
+  position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:transparent;
+}
+.single-hero-phone{
+  width:100%;max-width:560px;height:100%;max-height:560px;object-fit:contain;filter:drop-shadow(0 30px 36px rgba(18,24,28,.32));
+  transform:translate(-80px, 0) rotate(0deg);
+  transition:transform .5s ease, opacity .8s ease, filter .8s ease;
+  opacity:1;
+  position:relative;
+}
+
+.single-hero-phone::before{
+  content:"";
+  position:absolute;inset:0;
+  background:linear-gradient(135deg, rgba(255,255,255,.18), rgba(255,93,58,.08), rgba(255,255,255,0));
+  border-radius:28px;
+  pointer-events:none;
 }
 .cashify-money{
-  position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;border-radius:50%;width:54px;height:54px;background:rgba(255,255,255,.2);color:#1c3f47;font-weight:700;font-size:1.6rem;border:2px solid rgba(255,255,255,.6);
+  display:none;
 }
-.money-one{left:40px;top:80px;transform:rotate(-18deg);}
-.money-two{right:30px;top:110px;transform:rotate(18deg);}
-.money-three{right:90px;bottom:42px;transform:rotate(18deg);}
 
 .cashify-process{padding-top:12px;}
 .cashify-process h2{font-family:var(--display);font-size:3rem;line-height:1.1;margin-bottom:28px;letter-spacing:-.04em;}
@@ -642,6 +656,50 @@ header{
 .repair-order-panel input:not([type="hidden"]),
 .repair-order-panel textarea{background:#fff !important;color:var(--ink) !important;border:1px solid var(--line-light) !important;box-shadow:none !important;}
 .repair-order-panel input::placeholder,.repair-order-panel textarea::placeholder{color:#7d8792;}
+.repair-wizard-page{background:#f7f8f7;min-height:calc(100vh - 140px);padding-bottom:60px;}
+.repair-wizard-wrap{max-width:1040px;}
+.repair-wizard-intro{max-width:760px;margin-bottom:24px;}
+.repair-wizard-intro h1{font-family:var(--display);font-size:2.8rem;margin-bottom:10px;}
+.repair-wizard-intro p,.repair-step-heading p{color:var(--slate);}
+.repair-wizard{background:#fff;border:1px solid var(--line-light);border-radius:16px;padding:28px;box-shadow:0 10px 24px rgba(18,20,28,.06);}
+.repair-wizard-nav{display:flex;align-items:center;justify-content:space-between;margin:-8px 0 22px;padding-bottom:14px;border-bottom:1px solid var(--line-light);color:var(--slate-soft);font:11px var(--mono);text-transform:uppercase;letter-spacing:.04em;}
+.repair-back-button{border:0;background:none;color:var(--slate);padding:4px 0;font:600 13px var(--body);cursor:pointer;}.repair-back-button:hover{color:var(--coral-dark);}.repair-back-button span{font-size:18px;vertical-align:-1px;margin-right:5px;}
+.repair-step-heading{text-align:center;margin:0 auto 24px;max-width:660px;}
+.repair-step-heading h2{display:inline-block;font-family:var(--display);font-size:clamp(1.8rem,4vw,2.45rem);line-height:1.1;margin:0;padding:0 10px 11px;color:var(--ink);position:relative;}
+.repair-step-heading h2::after{content:"";display:block;height:5px;margin:10px 12% 0;border-radius:2px 12px 2px 12px;background:#65d6b2;box-shadow:9px 0 0 #f4c95d;}
+.repair-device-grid,.repair-city-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;max-width:960px;margin:auto;}
+.repair-device-option,.repair-city-option,.repair-brand-option,.repair-model-option{font:inherit;text-align:center;border:1px solid var(--line-light);background:#fff;color:var(--ink);border-radius:10px;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s;}
+.repair-device-option{padding:28px 16px;display:flex;flex-direction:column;align-items:center;gap:7px;}
+.repair-device-option:hover,.repair-city-option:hover,.repair-brand-option:hover,.repair-model-option:hover{border-color:var(--coral);box-shadow:0 8px 20px rgba(18,20,28,.08);transform:translateY(-2px);}
+.repair-device-option.disabled,.repair-city-option.disabled{cursor:not-allowed;opacity:.42;filter:grayscale(1);box-shadow:none;transform:none;}
+.repair-device-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:#fff0d1;color:#f39a23;}.repair-device-icon svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;}.repair-device-option:nth-child(2) .repair-device-icon{background:#fff;color:#34363a;}.repair-device-option:nth-child(3) .repair-device-icon{background:#e59b61;color:#fff;}.repair-device-option:nth-child(4) .repair-device-icon{background:#fff0d1;color:#69a9e9;}
+.repair-device-option small,.repair-city-option small,.repair-model-option small,.repair-service-option small{display:block;color:var(--slate);font-size:12px;}
+.repair-search-field{display:block;max-width:680px;margin:0 auto 12px;}
+.repair-search-field span{display:block;font:11px var(--mono);text-transform:uppercase;color:var(--slate-soft);margin-bottom:6px;}
+.repair-search-field input{width:100%;padding:13px 14px;border:1px solid var(--line-light);border-radius:8px;color:var(--ink);background:#fff;}
+.repair-search-results{max-width:680px;margin:0 auto 18px;border:1px solid var(--line-light);border-radius:8px;overflow:hidden;background:#fff;}
+.repair-search-result{width:100%;display:flex;justify-content:space-between;text-align:left;padding:12px 14px;border:0;border-bottom:1px solid var(--line-light);background:#fff;color:var(--ink);cursor:pointer;}
+.repair-search-result:last-child{border-bottom:0;}.repair-search-result:hover{background:#fff4ef;}.repair-search-empty{padding:14px;color:var(--slate);margin:0;}
+.repair-brand-grid{display:grid;grid-template-columns:repeat(6,minmax(120px,1fr));gap:14px;max-width:960px;margin:auto;}
+.repair-brand-option{min-height:132px;padding:16px 10px 13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;}
+.repair-brand-option>span:last-child{font-weight:600;font-size:13px;color:var(--ink);}
+.repair-brand-option .brand-logo-mark{height:54px;width:110px;display:flex;align-items:center;justify-content:center;}
+.repair-brand-option .brand-logo-mark img{width:88px;height:42px;object-fit:contain;}
+.repair-brand-option .brand-logo-mark strong{font-family:var(--display);font-size:18px;}
+.repair-recycle-card{min-height:132px;}
+.repair-model-option{padding:14px 12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px;}
+.repair-model-image{display:grid;place-items:center;width:86px;height:82px;margin-bottom:4px;background:#fff;}.repair-model-image img{width:86px;height:82px;object-fit:contain;}
+.repair-model-option strong{font-size:14px;}.repair-model-option small{font-size:11px;}
+.repair-city-grid{grid-template-columns:repeat(4,minmax(0,1fr));}
+.repair-city-option{padding:18px 12px;display:flex;align-items:center;flex-direction:column;gap:6px;}.repair-city-icon{display:grid;place-items:center;width:54px;height:54px;color:var(--coral);font-size:28px;}.repair-delhi-icon{border-radius:50%;background:#f5d7a5;color:#9b6132;}.repair-delhi-icon svg{width:42px;height:42px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
+.repair-city-option.active{border-color:var(--coral);box-shadow:0 8px 20px rgba(255,91,62,.12);}
+.repair-builder{display:grid;grid-template-columns:280px 1fr;gap:24px;margin-bottom:22px;align-items:start;}
+.repair-device-summary{border:1px solid var(--line-light);border-radius:10px;padding:18px;background:#fafbf9;align-self:start;}.repair-summary-label{font:11px var(--mono);text-transform:uppercase;color:var(--slate-soft);}.repair-summary-image{display:grid;place-items:center;height:116px;margin:10px 0;background:#fff;border:1px solid var(--line-light);border-radius:8px;}.repair-summary-image img{width:92px;height:104px;object-fit:contain;}.repair-device-summary h3{font-family:var(--display);font-size:1.25rem;margin:10px 0 4px;}.repair-device-summary p{color:var(--slate);font-size:13px;margin:5px 0;}.repair-selected-heading{border-top:1px solid var(--line-light);margin-top:14px;padding-top:14px;font-weight:700;font-size:13px;}.repair-selected-services{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px;}.repair-selected-services li{display:flex;justify-content:space-between;gap:8px;color:var(--slate);font-size:12px;}.repair-selected-services b{font:600 11px var(--mono);color:var(--coral-dark);white-space:nowrap;}
+.repair-change-device{border:0;background:none;color:var(--coral-dark);padding:0;margin-top:14px;cursor:pointer;font-weight:600;}
+.repair-service-picker{min-width:0;}.repair-service-picker-heading{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;padding:0 2px;}.repair-service-picker-heading strong{font-family:var(--display);font-size:1.15rem;}.repair-service-picker-heading span{font-size:12px;color:var(--slate);}.repair-service-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}.repair-service-option{min-height:58px;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px 8px;border:1px solid var(--line-light);border-radius:9px;background:#fff;color:var(--ink);cursor:pointer;}.repair-service-option strong{font-size:13px;line-height:1.25;}.repair-service-option:hover,.repair-service-option.selected{border:2px solid var(--coral);background:#fff8f5;}
+.repair-request-form{border-top:1px solid var(--line-light);padding-top:20px;}.repair-contact-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}.repair-request-form input,.repair-request-form textarea{width:100%;padding:13px 14px;border:1px solid var(--line-light);border-radius:8px;color:var(--ink);background:#fff;margin-bottom:10px;}.repair-request-form textarea{resize:vertical;}.repair-request-form .btn{width:100%;}.repair-request-form .btn:disabled{opacity:.5;cursor:not-allowed;filter:grayscale(.2);}
+.repair-unavailable-message{padding:18px;border:1px solid #f0c36b;border-radius:10px;background:#fff8e8;color:#795b16;text-align:center;font-weight:600;}.repair-availability-toggle{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line-light);border-radius:8px;color:var(--ink);font-size:13px;white-space:nowrap;}.repair-availability-toggle input{accent-color:var(--coral);}
+@media (max-width:700px){.repair-wizard{padding:20px 15px;}.repair-device-grid,.repair-city-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.repair-brand-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.repair-model-option{min-height:176px;padding:14px 8px;}.repair-model-image{width:96px;height:92px;}.repair-model-image img{width:96px;height:92px;}.repair-service-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}.repair-service-option{min-height:66px;padding:10px 6px;}.repair-builder{grid-template-columns:1fr;}.repair-contact-grid{grid-template-columns:1fr;}.repair-wizard-intro h1{font-size:2.2rem;}}
 
 /* ---------- forms ---------- */
 .form-panel{
@@ -882,6 +940,8 @@ footer{background:var(--ink);color:#9aa0ac;padding:56px 0 28px;margin-top:40px;}
 .storage-variant-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
 .storage-variant-row{display:grid;grid-template-columns:auto minmax(52px,1fr) minmax(100px,1.5fr);align-items:center;gap:3px 6px;padding:6px;border:1px solid var(--line-light);border-radius:7px;background:#fff;font-size:13px;font-weight:600;}
 .storage-variant-row input[type="checkbox"]{accent-color:var(--coral);width:16px;height:16px;}
+.storage-memory-fields{grid-column:2;display:flex;align-items:center;gap:3px;min-width:0;}
+.storage-memory-fields input{min-width:0;width:50%;padding:5px;border:1px solid var(--line-light);border-radius:6px;font:12px var(--body);}
 .storage-variant-name{grid-column:2;min-width:0;padding:5px;border:1px solid var(--line-light);border-radius:6px;font:12px var(--body);}
 .storage-price-label{grid-column:3;color:var(--slate);font:9px var(--mono);line-height:1.1;}
 .storage-price{grid-column:3;min-width:0;padding:5px;border:1px solid var(--line-light);border-radius:6px;font:12px var(--body);}
@@ -941,7 +1001,11 @@ footer{background:var(--ink);color:#9aa0ac;padding:56px 0 28px;margin-top:40px;}
   .sell-main-panel{gap:18px;margin-bottom:20px;}
   .brand-logo-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
   .brand-logo-card{min-width:0;}
-  .sell-option-grid,.problem-choice-grid,.accessory-choice-grid{grid-template-columns:1fr !important;gap:12px;}
+  .sell-option-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:10px;}
+  .problem-choice-grid,.accessory-choice-grid{grid-template-columns:1fr !important;gap:12px;}
+  .sell-main-panel:has(.sell-option-grid) .model-card{min-height:180px;padding:16px 8px;}
+  .sell-main-panel:has(.sell-option-grid) .model-card img{width:96px;height:92px;padding:4px;margin-bottom:8px;}
+  .sell-main-panel:has(.sell-option-grid) .model-card span{font-size:.88rem;line-height:1.25;}
   .damaged-memory-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:10px;}
   .sell-option-card{min-width:0;min-height:72px;padding:14px 12px;gap:12px;}
   .sell-option-card .option-figure{width:48px;height:48px;flex:0 0 48px;margin:0;}

@@ -89,6 +89,28 @@
     ['iQOO', 'iQOO 14 Pro|iQOO 15|iQOO Neo 11 Pro|iQOO Z9 Pro|iQOO Z11 Pro 5G', '128 GB|256 GB|512 GB']
   ];
   const prices = { Apple: 12000, Xiaomi: 6500, Samsung: 9000, Vivo: 7000, OnePlus: 9000, OPPO: 6500, Realme: 5500, Motorola: 6000, Lenovo: 4500, Nokia: 5000, Honor: 6000, Asus: 7000, Google: 10000, Poco: 6000, LG: 5000, Infinix: 5000, Tecno: 5000, iQOO: 8000, Nothing: 10000 };
+  const imageByBrand = {
+    Apple: 'https://smartswap.store/assets/phones/phone-hero-1.png',
+    Xiaomi: 'https://smartswap.store/assets/phones/phone-hero-2.png',
+    Samsung: 'https://smartswap.store/assets/phones/phone-hero-3.png',
+    Vivo: 'https://smartswap.store/assets/phones/phone-hero-1.png',
+    OnePlus: 'https://smartswap.store/assets/phones/phone-hero-2.png',
+    OPPO: 'https://smartswap.store/assets/phones/phone-hero-3.png',
+    Realme: 'https://smartswap.store/assets/phones/phone-hero-2.png',
+    Motorola: 'https://smartswap.store/assets/phones/phone-hero-1.png',
+    Lenovo: 'https://smartswap.store/assets/phones/phone-hero-3.png',
+    Nokia: 'https://smartswap.store/assets/phones/phone-hero-1.png',
+    Honor: 'https://smartswap.store/assets/phones/phone-hero-2.png',
+    Asus: 'https://smartswap.store/assets/phones/phone-hero-3.png',
+    Google: 'https://smartswap.store/assets/phones/phone-hero-1.png',
+    Poco: 'https://smartswap.store/assets/phones/phone-hero-2.png',
+    LG: 'https://smartswap.store/assets/phones/phone-hero-3.png',
+    Infinix: 'https://smartswap.store/assets/phones/phone-hero-1.png',
+    Tecno: 'https://smartswap.store/assets/phones/phone-hero-2.png',
+    iQOO: 'https://smartswap.store/assets/phones/phone-hero-3.png',
+    Nothing: 'https://smartswap.store/assets/phones/phone-hero-1.png'
+  };
+  const getMasterBrandImage = brand => imageByBrand[brand] || 'https://smartswap.store/assets/phones/phone-hero-1.png';
   const slugify = value => String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const additions = [];
 
@@ -101,6 +123,7 @@
         price: String(prices[brand] || 5000),
         condition: 'Good',
         spec: '64 GB / 128 GB / 256 GB',
+        image: getMasterBrandImage(brand),
         storageOptions: ['64 GB', '128 GB', '256 GB']
       });
     });
@@ -115,6 +138,7 @@
         price: String(prices[brand] || 5000),
         condition: 'Good',
         spec: storage.replace(/\|/g, ' / '),
+        image: getMasterBrandImage(brand),
         storageOptions: storage.split('|')
       });
     });

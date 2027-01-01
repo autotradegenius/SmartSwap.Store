@@ -24,6 +24,38 @@
     billingCounter: 'billingCounter'
   };
   const REQUEST_OUTBOX_KEY = 'swapioRequestOutbox';
+  const FIRESTORE_COMPAT_URL = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js';
+  let firestoreReadyPromise = null;
+
+  async function ensureFirestoreReady() {
+    if (window.firebase && typeof window.firebase.firestore === 'function') {
+      return true;
+    }
+    if (!window.firebase || !window.firebase.apps) {
+      return false;
+    }
+    if (!firestoreReadyPromise) {
+      firestoreReadyPromise = new Promise(resolve => {
+        const existing = Array.from(document.scripts).find(script => script.src === FIRESTORE_COMPAT_URL);
+        if (existing) {
+          if (typeof window.firebase.firestore === 'function') {
+            resolve(true);
+            return;
+          }
+          existing.addEventListener('load', () => resolve(Boolean(window.firebase && typeof window.firebase.firestore === 'function')), { once: true });
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = FIRESTORE_COMPAT_URL;
+        script.async = false;
+        script.onload = () => resolve(Boolean(window.firebase && typeof window.firebase.firestore === 'function'));
+        script.onerror = () => resolve(false);
+        document.head.appendChild(script);
+      });
+    }
+    return Boolean(await firestoreReadyPromise);
+  }
+
   const CATALOG_KEYS = {
     buy: STORAGE_KEYS.buyCatalog,
     sell: STORAGE_KEYS.sellCatalog,
@@ -110,6 +142,18 @@
     localStorage.setItem(key, JSON.stringify(value));
   }
 
+  function removeUndefinedFields(value) {
+    if (Array.isArray(value)) {
+      return value.map(removeUndefinedFields).filter(item => item !== undefined);
+    }
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value)
+        .filter(([, entry]) => entry !== undefined)
+        .map(([key, entry]) => [key, removeUndefinedFields(entry)]));
+    }
+    return value;
+  }
+
   function ensureFirebaseApp() {
     if (!window.SWAPIO_FIREBASE_CONFIG) return false;
     if (!window.firebase || !window.firebase.firestore || !window.firebase.auth) return false;
@@ -138,7 +182,8 @@
   async function setDocument(docKey, payload) {
     const ref = getDocRef(docKey);
     if (!ref) return false;
-    await ref.set(payload, { merge: true });
+    const safePayload = removeUndefinedFields(payload);
+    await ref.set(safePayload, { merge: true });
     return true;
   }
 
@@ -182,6 +227,7 @@
   }
 
   async function syncProductsToCloud(products) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     await setDocument('products', { products, updatedAt: Date.now() });
@@ -189,6 +235,7 @@
   }
 
   async function loadProductsFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('products');
     if (!data) return null;
     return Array.isArray(data.products) ? data.products : [];
@@ -204,6 +251,7 @@
   }
 
   async function syncInventoryToCloud(items) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     await setDocument('inventory', { inventory: items, updatedAt: Date.now() });
@@ -211,6 +259,7 @@
   }
 
   async function loadInventoryFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('inventory');
     if (!data) return null;
     return Array.isArray(data.inventory) ? data.inventory : [];
@@ -226,6 +275,7 @@
   }
 
   async function syncPhoneCatalogToCloud(items) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     await setDocument('phoneCatalog', { phones: items, updatedAt: Date.now() });
@@ -233,6 +283,7 @@
   }
 
   async function loadPhoneCatalogFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('phoneCatalog');
     if (!data) return null;
     return Array.isArray(data.phones) ? data.phones : [];
@@ -249,6 +300,7 @@
   }
 
   async function syncBuyCatalogToCloud(items) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     const current = await getDocument('buyCatalog');
@@ -257,6 +309,7 @@
   }
 
   async function loadBuyCatalogFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('buyCatalog');
     if (!data) return null;
     return Array.isArray(data.models) ? data.models : [];
@@ -273,6 +326,7 @@
   }
 
   async function syncSellCatalogToCloud(items) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     const current = await getDocument('sellCatalog');
@@ -281,6 +335,7 @@
   }
 
   async function loadSellCatalogFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('sellCatalog');
     if (!data) return null;
     return Array.isArray(data.models) ? data.models : [];
@@ -297,6 +352,7 @@
   }
 
   async function syncRepairCatalogToCloud(items) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     const current = await getDocument('repairCatalog');
@@ -305,6 +361,7 @@
   }
 
   async function loadRepairCatalogFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('repairCatalog');
     if (!data) return null;
     return Array.isArray(data.repairs) ? data.repairs : [];
@@ -398,6 +455,7 @@
   }
 
   async function syncCatalogDocument(docKey, payload) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     const current = await getDocument(docKey);
@@ -408,6 +466,7 @@
   }
 
   async function loadRecycleCatalogFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('recycleCatalog');
     if (!data) return null;
     return Array.isArray(data.items) ? data.items : [];
@@ -429,6 +488,7 @@
   }
 
   async function syncReturnsToCloud(items) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     await setDocument('returns', { returns: items, updatedAt: Date.now() });
@@ -436,6 +496,7 @@
   }
 
   async function loadReturnsFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('returns');
     if (!data) return null;
     return Array.isArray(data.returns) ? data.returns : [];
@@ -451,6 +512,7 @@
   }
 
   async function syncBillsToCloud(items) {
+    if (!(await ensureFirestoreReady())) return false;
     const db = getDb();
     if (!db) return false;
     await setDocument('bills', { bills: items, updatedAt: Date.now() });
@@ -458,9 +520,17 @@
   }
 
   async function loadBillsFromCloud() {
+    if (!(await ensureFirestoreReady())) return null;
     const data = await getDocument('bills');
     if (!data) return null;
     return Array.isArray(data.bills) ? data.bills : [];
+  }
+
+  function highestBillNumber(bills) {
+    return (Array.isArray(bills) ? bills : []).reduce((highest, bill) => {
+      const raw = String(bill.billNumber || '').replace(/[^0-9]/g, '');
+      return Math.max(highest, Number(raw || 0));
+    }, 0);
   }
 
   async function getNextBillNumber() {
@@ -468,30 +538,44 @@
     if (db) {
       const ref = db.collection('admin').doc(DOC_PATHS.billingCounter || 'billingCounter');
       try {
+        const snapshot = await ref.get();
+        const current = Number(snapshot.data()?.value || 0);
+        const highest = Math.max(current, highestBillNumber(readBills()));
+        return `BILL-${String(highest + 1).padStart(4, '0')}`;
+      } catch (error) {
+        console.warn('Firebase billing counter read failed. Falling back to local bill number generation.', error);
+      }
+    }
+
+    const highest = highestBillNumber(readBills());
+    return `BILL-${String(highest + 1).padStart(4, '0')}`;
+  }
+
+  async function reserveNextBillNumber() {
+    const bills = readBills();
+    const highestSavedBill = highestBillNumber(bills);
+    const db = getDb();
+    if (db) {
+      const ref = db.collection('admin').doc(DOC_PATHS.billingCounter || 'billingCounter');
+      try {
         const result = await db.runTransaction(async transaction => {
           const snapshot = await transaction.get(ref);
           const current = Number(snapshot.data()?.value || 0);
-          const next = current + 1;
+          const next = Math.max(current, highestSavedBill) + 1;
           transaction.set(ref, { value: next, updatedAt: Date.now() }, { merge: true });
           return next;
         });
         return `BILL-${String(result).padStart(4, '0')}`;
       } catch (error) {
-        console.warn('Firebase billing counter failed. Falling back to local bill number generation.', error);
+        console.warn('Firebase billing counter reservation failed. Falling back to local bill number generation.', error);
       }
     }
 
-    const bills = readBills();
-    let highest = 0;
-    bills.forEach(bill => {
-      const raw = String(bill.billNumber || '').replace(/[^0-9]/g, '');
-      const numeric = Number(raw || 0);
-      if (numeric > highest) highest = numeric;
-    });
-    return `BILL-${String(highest + 1).padStart(4, '0')}`;
+    return `BILL-${String(highestSavedBill + 1).padStart(4, '0')}`;
   }
 
   async function saveCustomerSubmission(submission) {
+    if (!(await ensureFirestoreReady())) throw new Error('Firebase is not configured yet.');
     const prepared = cleanSubmissionData({
       ...submission,
       requestNumber: submission.requestNumber || createRequestNumber(submission.type),
@@ -508,6 +592,7 @@
   }
 
   async function flushCustomerSubmissionOutbox() {
+    if (!(await ensureFirestoreReady())) return;
     const pending = readRequestOutbox();
     if (!pending.length || !getDb()) return;
     for (const submission of pending) {
@@ -521,6 +606,7 @@
   }
 
   async function loadCustomerSubmissions() {
+    if (!(await ensureFirestoreReady())) return null;
     const db = getDb();
     if (!db) return null;
     const snapshot = await db.collection('submissions').orderBy('createdAt', 'desc').get();
@@ -552,6 +638,14 @@
     const cloudSellCatalog = await loadSellCatalogFromCloud();
     if (cloudSellCatalog !== null) {
       setLocalStorage(STORAGE_KEYS.sellCatalog, cloudSellCatalog);
+    }
+    const cloudRepairCatalog = await loadRepairCatalogFromCloud();
+    if (cloudRepairCatalog !== null) {
+      setLocalStorage(STORAGE_KEYS.repairCatalog, cloudRepairCatalog);
+    }
+    const cloudRecycleCatalog = await loadRecycleCatalogFromCloud();
+    if (cloudRecycleCatalog !== null) {
+      setLocalStorage(CATALOG_KEYS.recycle, cloudRecycleCatalog);
     }
     const cloudBills = await loadBillsFromCloud();
     if (cloudBills !== null) {
@@ -603,6 +697,7 @@
     syncBillsToCloud,
     loadBillsFromCloud,
     getNextBillNumber,
+    reserveNextBillNumber,
     saveCustomerSubmission,
     flushCustomerSubmissionOutbox,
     loadCustomerSubmissions,

@@ -91,9 +91,15 @@ buyModels.forEach(model => {
 const catalogProducts = window.swapioData?.readProducts ? window.swapioData.readProducts() : JSON.parse(localStorage.getItem('swapioAdminProducts') || '[]');
 function storageVariantSummary(product){
   if(Array.isArray(product.storageVariants) && product.storageVariants.length){
-    return product.storageVariants.map(item => `${item.storage}: ₹${Number(item.price || 0).toLocaleString('en-IN')}`).join(' · ');
+    return product.storageVariants.map(item => `${formatStorageVariantLabel(item)}: ₹${Number(item.price || 0).toLocaleString('en-IN')}`).join(' · ');
   }
   return product.details || `${product.brand} · Admin listing`;
+}
+function formatStorageVariantLabel(variant){
+  if(typeof variant === 'string') return variant;
+  const ram = String(variant?.ram || '').trim();
+  const memory = String(variant?.memory || '').trim();
+  return [ram, memory].filter(Boolean).join(' / ') || String(variant?.storage || '').trim();
 }
 const adminBuyModels = catalogProducts.filter(product => product.visible !== false)
   .map(product => ({

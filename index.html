@@ -85,9 +85,11 @@
       </div>
 
       <div class="cashify-hero-right">
-        <div class="cashify-portrait-wrap">
+        <div class="cashify-portrait-wrap" aria-label="SmartSwap phone collection hero">
           <div class="cashify-circle"></div>
-          <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=900&q=80" alt="Happy customer holding phone">
+          <div class="cashify-device-stack">
+            <img class="single-hero-phone" src="assets/phones/phone-hero-4.png" alt="Phone hero image">
+          </div>
           <div class="cashify-money money-one">₹</div>
           <div class="cashify-money money-two">₹</div>
           <div class="cashify-money money-three">₹</div>
@@ -185,6 +187,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="js/firebase-data.js"></script>
 <script src="js/brand-experience.js"></script>
 <script src="js/sell-master-catalog.js?v=20260910catalogfix3"></script>
@@ -193,6 +196,37 @@
 <script src="js/chatbot-responses.js?v=2"></script>
 <script src="js/main.js"></script>
 <script>
+  const heroPhoneCycle = [
+    'assets/phones/phone-hero-4.png',
+    'assets/phones/phone-hero-3.png',
+    'assets/phones/phone-hero-6.png'
+  ];
+
+  const singleHeroPhone = document.querySelector('.single-hero-phone');
+
+  if (singleHeroPhone) {
+    let heroPhoneIndex = 0;
+
+    const updateHeroImage = () => {
+      singleHeroPhone.style.opacity = '0.2';
+      singleHeroPhone.style.filter = 'drop-shadow(0 12px 18px rgba(18,24,28,.12))';
+      singleHeroPhone.style.transform = 'translate(-80px, 8px) scale(0.96)';
+
+      setTimeout(() => {
+        singleHeroPhone.src = heroPhoneCycle[heroPhoneIndex];
+        singleHeroPhone.style.opacity = '1';
+        singleHeroPhone.style.filter = 'drop-shadow(0 30px 36px rgba(18,24,28,.32))';
+        singleHeroPhone.style.transform = 'translate(-80px, 0) scale(1)';
+      }, 220);
+    };
+
+    updateHeroImage();
+    setInterval(() => {
+      heroPhoneIndex = (heroPhoneIndex + 1) % heroPhoneCycle.length;
+      updateHeroImage();
+    }, 8000);
+  }
+
   const homeBuyModels = [
     {id:'iphone-12', name:'iPhone 12', spec:'128GB · Apple', now:'₹32,999', was:'₹52,000', grade:'Superb', warranty:'30-day', image:'https://images.unsplash.com/photo-1591337676887-a217a6970a8a?auto=format&fit=crop&w=500&q=85'},
     {id:'galaxy-s21-fe', name:'Galaxy S21 FE', spec:'128GB · Samsung', now:'₹21,499', was:'₹34,000', grade:'Good', warranty:'30-day'},

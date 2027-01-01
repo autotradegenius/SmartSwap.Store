@@ -13,40 +13,51 @@
 
 <div id="site-header"></div>
 
-<main>
-  <section class="section wrap">
-    <div class="section-head">
+<main class="repair-wizard-page">
+  <section class="section wrap repair-wizard-wrap">
+    <div class="section-head repair-wizard-intro">
       <div class="eyebrow">Repair services</div>
-      <h2>Fixed right, priced upfront</h2>
-      <p>Transparent starting prices for the most common issues. Final quote confirmed after diagnosis — always before we start.</p>
+      <h1>Repair your device</h1>
+      <p>Choose your device, find your model, and get a clear repair estimate before you submit a request.</p>
     </div>
 
-    <div class="grid-3" id="repairGrid"></div>
+    <div id="repairWizard" class="repair-wizard">
+      <div class="repair-wizard-nav"><button id="repairBackButton" class="repair-back-button" type="button" aria-label="Go back in repair flow"><span aria-hidden="true">&#8592;</span> Back</button></div>
+      <section class="repair-wizard-step active" data-repair-step="1">
+        <div class="repair-step-heading"><h2>What are you looking to repair?</h2></div>
+        <div class="repair-device-grid">
+          <button type="button" class="repair-device-option active" data-device-type="mobile"><span class="repair-device-icon" aria-hidden="true"><svg viewBox="0 0 80 80"><rect x="25" y="10" width="30" height="60" rx="5"/><path d="M33 18h14M36 61h8"/></svg></span><strong>Mobile</strong><small>Choose brand and model</small></button>
+          <button type="button" class="repair-device-option disabled" disabled><span class="repair-device-icon" aria-hidden="true"><svg viewBox="0 0 80 80"><rect x="17" y="18" width="46" height="31" rx="3"/><path d="M10 58h60M27 58l-4 7h34l-4-7"/></svg></span><strong>Laptop</strong><small>Coming soon</small></button>
+          <button type="button" class="repair-device-option disabled" disabled><span class="repair-device-icon" aria-hidden="true"><svg viewBox="0 0 80 80"><rect x="20" y="13" width="40" height="52" rx="7"/><path d="M27 22h26M27 57h26"/></svg></span><strong>Tablet</strong><small>Coming soon</small></button>
+          <button type="button" class="repair-device-option disabled" disabled><span class="repair-device-icon" aria-hidden="true"><svg viewBox="0 0 80 80"><rect x="27" y="22" width="26" height="36" rx="7"/><path d="M33 15h14M33 65h14"/></svg></span><strong>Watch</strong><small>Coming soon</small></button>
+        </div>
+      </section>
 
-    <div class="form-panel" style="margin-top:56px;">
-      <div>
-        <h3>Book a free diagnosis</h3>
-        <p>Tell us the issue and your phone model. A technician will confirm the price and time slot within the hour — pickup or in-store, your choice.</p>
-      </div>
-      <form id="repairRequestForm" class="form-fields" data-auth-required>
-        <input name="name" type="text" placeholder="Your name" required>
-        <input name="model" type="text" placeholder="Phone model — e.g. Redmi Note 11" required>
-        <select name="issue" style="color:#fff;" required>
-          <option>What's the issue?</option>
-          <option>Cracked screen</option>
-          <option>Battery draining fast</option>
-          <option>Camera not working</option>
-          <option>Charging port issue</option>
-          <option>Water damage</option>
-          <option>Software / performance issue</option>
-        </select>
-        <input name="phone" type="tel" placeholder="Phone number" required>
-        <textarea name="details" rows="3" placeholder="Anything else we should know?"></textarea>
-        <input id="repairPhotos" name="photos" type="file" accept="image/*" multiple>
-        <div id="repairPhotoPreview" class="photo-preview"></div>
-        <button class="btn btn-coral" type="submit">Get My Quote</button>
-        <div class="form-msg"></div>
-      </form>
+      <section class="repair-wizard-step" data-repair-step="2" hidden>
+        <div class="repair-step-heading"><h2>Select your mobile brand</h2></div>
+        <label class="repair-search-field"><span>Search all mobile models</span><input id="repairModelSearch" type="search" placeholder="Search e.g. iPhone 13, Galaxy S22" autocomplete="off"></label>
+        <div id="repairSearchResults" class="repair-search-results" hidden></div>
+        <div id="repairBrandGrid" class="repair-brand-grid"></div>
+      </section>
+
+      <section class="repair-wizard-step" data-repair-step="3" hidden>
+        <div class="repair-step-heading"><h2>Where should we repair it?</h2></div>
+        <div class="repair-city-grid"><button type="button" class="repair-city-option active" data-city="Delhi NCR"><span class="repair-city-icon repair-delhi-icon" aria-hidden="true"><svg viewBox="0 0 80 80"><path d="M18 60h44M24 60V34l16-13 16 13v26M31 60V45h18v15M20 34h40M29 34v-8h22v8"/><path d="M36 21v-9h8v9"/></svg></span><strong>Delhi NCR</strong><small>Available now</small></button><button type="button" class="repair-city-option disabled" disabled><span class="repair-city-icon">&#128205;</span><strong>Mumbai</strong><small>Coming soon</small></button><button type="button" class="repair-city-option disabled" disabled><span class="repair-city-icon">&#128205;</span><strong>Chennai</strong><small>Coming soon</small></button><button type="button" class="repair-city-option disabled" disabled><span class="repair-city-icon">&#128205;</span><strong>Bengaluru</strong><small>Coming soon</small></button></div>
+      </section>
+
+      <section class="repair-wizard-step" data-repair-step="4" hidden>
+        <div class="repair-step-heading"><h2>Build your repair request</h2></div>
+        <div class="repair-builder">
+          <aside class="repair-device-summary"><div class="repair-summary-label">Selected device</div><div class="repair-summary-image"><img id="repairSelectedModelImage" src="https://smartswap.store/assets/phones/phone-hero-1.png" alt="Selected mobile model"></div><h3 id="repairSelectedModel">Mobile model</h3><p id="repairSelectedBrand">Brand</p><p id="repairSelectedCity">Delhi NCR</p><div class="repair-selected-heading">Selected services</div><ul id="repairSelectedServices" class="repair-selected-services"><li>No service selected</li></ul><div class="repair-total-row"><span>Estimated total</span><strong id="repairWizardTotal">&#8377;0</strong></div><button type="button" class="repair-change-device" data-repair-back="2">Change model</button></aside>
+          <div class="repair-service-picker"><div class="repair-service-picker-heading"><strong>Select what needs repair</strong><span>You can choose one or more</span></div><div id="repairServiceOptions" class="repair-service-options"></div></div>
+        </div>
+        <form id="repairRequestForm" class="repair-request-form" data-auth-required>
+          <input name="deviceType" type="hidden" value="mobile"><input name="brand" id="repairRequestBrand" type="hidden"><input name="model" id="repairRequestModel" type="hidden" required><input name="city" id="repairRequestCity" type="hidden" required><input name="issue" id="repairRequestIssue" type="hidden" required><input name="totalPrice" id="repairRequestTotal" type="hidden">
+          <div class="repair-contact-grid"><input name="name" type="text" placeholder="Your name" required><input name="phone" type="tel" placeholder="Phone number" required></div>
+          <textarea name="details" rows="3" placeholder="Describe anything else we should know"></textarea>
+          <button id="repairSubmitButton" class="btn btn-coral" type="submit" disabled>Submit repair request</button><div class="form-msg"></div>
+        </form>
+      </section>
     </div>
   </section>
 </main>
@@ -62,41 +73,6 @@
 <script src="js/main.js"></script>
 <script src="js/customer-forms.js"></script>
 <script src="js/sell-master-catalog.js?v=20260910catalogfix3"></script>
-<script>
-// ---------- repair grid ----------
-let repairServices = [
-  {id:'repair-service-screen-replacement', name:'Screen Replacement', service:'Screen Replacement', isService:true, description:'Original-grade display and touch panel replacement.', desc:'Original-grade display and touch panel replacement.', price:1499, time:'45 min'},
-  {id:'repair-service-battery-replacement', name:'Battery Replacement', service:'Battery Replacement', isService:true, description:'Restore full-day battery life with a certified cell.', desc:'Restore full-day battery life with a certified cell.', price:999, time:'30 min'},
-  {id:'repair-service-camera-repair', name:'Camera Repair', service:'Camera Repair', isService:true, description:'Front or rear camera module diagnosis and replacement.', desc:'Front or rear camera module diagnosis and replacement.', price:1199, time:'40 min'},
-  {id:'repair-service-charging-port-fix', name:'Charging Port Fix', service:'Charging Port Fix', isService:true, description:'Loose or unresponsive charging port repair.', desc:'Loose or unresponsive charging port repair.', price:799, time:'35 min'},
-  {id:'repair-service-water-damage-recovery', name:'Water Damage Recovery', service:'Water Damage Recovery', isService:true, description:'Full diagnostic clean and component-level repair.', desc:'Full diagnostic clean and component-level repair.', price:1999, time:'Same day'},
-  {id:'repair-service-software-performance', name:'Software & Performance', service:'Software & Performance', isService:true, description:'OS issues, slow performance, boot loops, and more.', desc:'OS issues, slow performance, boot loops, and more.', price:499, time:'20 min'},
-];
-if (window.swapioData?.readCatalog) {
-  repairServices = window.swapioData.readCatalog('repair', repairServices, false).filter(item => item.isService !== false && !item.deleted).map(item => ({...item, name:item.service, desc:item.description || item.desc || '', price:Number(item.price || 0)}));
-}
-function renderRepairServices() {
-  const catalog = JSON.parse(localStorage.getItem('swapioRepairCatalog') || '[]');
-  const services = repairServices.map(service => {
-    const matches = catalog.filter(item => item.service === service.name && Number(item.price) > 0);
-    const price = matches.length ? Math.min(...matches.map(item => Number(item.price))) : (Number(service.price) || Number(String(service.price).replace(/[^0-9]/g, '')));
-    const times = matches.map(item => item.time).filter(Boolean);
-    return {...service, price: `From ₹${price.toLocaleString('en-IN')}`, time: times[0] || service.time};
-  });
-  document.getElementById('repairGrid').innerHTML = services.map(s=>`
-  <a class="service-card repair-service-link" href="repair-service.html?service=${encodeURIComponent(s.name)}">
-    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 005.4-5.4l-2.1 2.1-2-2 2.1-2.1z"/></svg>
-    <h4>${s.name}</h4>
-    <p>${s.desc}</p>
-    <div class="meta"><span>${s.price}</span><span>${s.time}</span></div>
-  </a>`).join('');
-}
-renderRepairServices();
-Promise.resolve(window.swapioData?.loadRepairCatalogFromCloud?.()).then(catalog => {
-  if (!Array.isArray(catalog)) return;
-  localStorage.setItem('swapioRepairCatalog', JSON.stringify(catalog));
-  renderRepairServices();
-}).catch(() => {});
-</script>
+<script src="js/repair-entry.js"></script>
 </body>
 </html>
