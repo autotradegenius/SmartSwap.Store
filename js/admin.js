@@ -587,217 +587,182 @@ function renderReturns(){
   const items = readReturns();
   list.innerHTML = items.length ? `<table class="inventory-table"><thead><tr><th>Model</th><th>Customer</th><th>Buy date</th><th>Return date</th><th>Reason</th><th>Notes</th><th></th></tr></thead><tbody>${items.map((item, index) => `<tr><td><strong>${item.model}</strong></td><td>${item.customer || '-'}</td><td>${item.buyDate || '-'}</td><td>${item.returnDate}</td><td>${item.reason}</td><td>${item.notes || '-'}</td><td><button class="btn btn-ghost" data-delete-return="${index}">Delete</button></td></tr>`).join('')}</tbody></table>` : '<p class="admin-empty">No returns recorded yet.</p>';
 }
-function generateBillHtml(bill, saveState = {}){
+function generateBillHtml(bill, saveState = {}) {
   const singleItem = {
-    description: bill.model || 'iPhone 13, 128GB',
-    hsn: '85171300',
+    description: bill.model || 'Phone',
+    hsn: bill.hsn || '85171300',
     qty: Number(bill.quantity || 1),
-    unit: 'Pcs',
     rate: Number(bill.salePrice || 0),
-    amount: Number(bill.salePrice || 0) * Number(bill.quantity || 1),
-    imei: bill.imei || '',
-    purchasePrice: Number(bill.purchasePrice || 0)
+    amount: Number(bill.salePrice || 0),
+    imei: bill.imei || ''
   };
   const invoiceItems = Array.isArray(bill.items) && bill.items.length ? bill.items : [singleItem];
-  const totals = invoiceItems.reduce((acc, item) => {
-    const qty = Number(item.qty || bill.quantity || 1);
-    const unitRate = Number(item.rate || item.amount || 0);
-    const lineAmount = unitRate * qty;
-    const itemGst = Math.round(lineAmount * 0.18);
-    acc.taxableValue += lineAmount;
-    acc.gstValue += itemGst;
-    acc.total += lineAmount + itemGst;
-    return acc;
-  }, { taxableValue: 0, gstValue: 0, total: 0 });
-  const cgst = Math.round(totals.gstValue / 2);
-  const sgst = totals.gstValue - cgst;
+  const invoiceLines = invoiceItems.map(item => {
+    const qty = Number(item.qty || 1);
+    const amount = Number(item.amount || item.rate * qty || 0);
+    const rate = Number(item.rate || (qty ? amount / qty : amount));
+    return { item, qty, rate, amount };
+  });
+  const totalQty = invoiceLines.reduce((sum, line) => sum + line.qty, 0);
+  const totalAmount = invoiceLines.reduce((sum, line) => sum + line.amount, 0);
+  const invoiceNumberRaw = String(bill.billNumber || '0000').replace(/^BILL[-\s]*/i, '').replace(/[^\d]/g, '');
+  const invoiceNumber = invoiceNumberRaw ? String(Number(invoiceNumberRaw)).padStart(3, '0') : '001';
+  const amountInWords = numberToIndianWords(Math.round(totalAmount));
+  const saleDateParts = String(bill.saleDate || '').split('-');
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const saleDate = saleDateParts.length === 3
+    ? `${saleDateParts[2]}-${monthNames[Number(saleDateParts[1]) - 1] || saleDateParts[1]}-${String(saleDateParts[0]).slice(-2)}`
+    : String(bill.saleDate || '');
   const firebaseSaved = saveState.firebase !== false;
   const localSaved = saveState.local !== false;
   const driveSaved = !!saveState.drive;
-  const invoiceNumberRaw = String(bill.billNumber || '0000').replace(/^BILL[-\s]*/i, '').replace(/[^\d]/g, '');
-  const invoiceNumber = invoiceNumberRaw ? String(Number(invoiceNumberRaw)).padStart(3, '0') : '001';
-  const customerAddressText = bill.customerAddress || '42, Lajpat Nagar, New Delhi, 110024';
-  const amountInWords = numberToIndianWords(Math.round(totals.total));
 
   return `
     <style>
-      @page { size: A4; margin: 12mm; }
-      .bill-sheet { font-family: 'Inter', Arial, sans-serif; color: #111827; max-width: 820px; margin: 0 auto; background: #fff; border: 2px solid #1f1f1f; padding: 18px 20px 10px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); }
-      .bill-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 10px; }
-      .bill-title { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #1a1a1a; }
-      .bill-head-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-      .hsn-header { margin-top: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4b5563; }
-      .bill-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-      .bill-action-btn { border: 1px solid #d1d5db; background: #fff; color: #111827; border-radius: 8px; padding: 9px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+      @page { size: A4; margin: 0; }
+      .bill-actions { display: flex; gap: 10px; margin-bottom: 12px; }
+      .bill-action-btn { border: 1px solid #222; background: #fff; color: #111; border-radius: 4px; padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
       .bill-action-btn.primary { background: #ef6a38; border-color: #ef6a38; color: #fff; }
-      .shop-wrap { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 16px; padding-top: 8px; }
-      .shop-name { font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -0.04em; margin: 0 0 8px; text-align: center; }
-      .shop-line { font-size: 14px; color: #374151; margin: 3px 0; text-align: center; }
-      .invoice-box { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-start; }
-      .small-label { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #6b7280; font-weight: 700; margin-bottom: 2px; }
-      .bill-no { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; margin: 0; line-height: 1.2; }
-      .date-box { margin-top: 6px; font-size: 12px; color: #374151; text-align: right; }
-      .meta-divider { height: 2px; background: #111827; margin: 12px 0 14px; }
-      .info-row { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 24px; align-items: flex-start; margin-bottom: 12px; }
-      .label-tag { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #6b7280; font-weight: 800; margin-bottom: 8px; }
-      .customer-name { font-size: 28px; font-weight: 800; margin: 0 0 8px; letter-spacing: -0.04em; }
-      .customer-address { font-size: 14px; line-height: 1.7; color: #374151; }
-      .mode-block { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
-      .payment-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 74px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e7f8ee; color: #1f7a4d; }
-      .items-table { width: 100%; border-collapse: collapse; margin-top: 10px; table-layout: fixed; }
-      .items-table th, .items-table td { border: 1px solid #1f1f1f; padding: 8px 6px; text-align: left; vertical-align: top; }
-      .items-table th { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #1f1f1f; font-weight: 800; background: #fff; }
-      .items-table td { font-size: 10.5px; line-height: 1.35; color: #111827; word-break: break-word; overflow-wrap: anywhere; white-space: normal; }
-      .items-table td:nth-child(2) { padding-right: 8px; }
-      .items-table th:nth-child(1), .items-table td:nth-child(1) { width: 5%; }
-      .items-table th:nth-child(2), .items-table td:nth-child(2) { width: 26%; }
-      .items-table th:nth-child(3), .items-table td:nth-child(3) { width: 14%; }
-      .items-table th:nth-child(4), .items-table td:nth-child(4) { width: 6%; }
-      .items-table th:nth-child(5), .items-table td:nth-child(5) { width: 10%; }
-      .items-table th:nth-child(6), .items-table td:nth-child(6) { width: 11%; }
-      .items-table th:nth-child(7), .items-table td:nth-child(7) { width: 9%; }
-      .items-table th:nth-child(8), .items-table td:nth-child(8) { width: 9%; }
-      .items-table th:nth-child(9), .items-table td:nth-child(9) { width: 10%; }
-      .money-col { text-align: right; }
-      .totals-box { display: flex; justify-content: flex-end; margin-top: 18px; }
-      .totals-table { width: 290px; }
-      .total-row { display: flex; justify-content: space-between; font-size: 15px; padding: 5px 0; }
-      .total-row.total { border-top: 2px solid #111827; margin-top: 4px; padding-top: 9px; font-size: 18px; font-weight: 800; }
-      .notes-block { margin-top: 18px; border-top: 1px solid #e5e7eb; padding-top: 16px; }
-      .amount-words { font-size: 15px; margin: 0 0 14px; color: #374151; }
-      .bank-details { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 8px; }
-      .bank-card { font-size: 14px; color: #374151; line-height: 1.8; }
-      .terms-box { margin-top: 16px; border-top: 1px solid #e5e7eb; padding-top: 14px; }
-      .terms-title { font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #374151; margin-bottom: 8px; }
-      .terms-text { font-size: 13px; line-height: 1.6; color: #374151; }
-      .sign-box { display: flex; justify-content: flex-end; margin-top: 18px; font-size: 14px; color: #374151; }
-      .save-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
-      .save-tag { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; font-weight: 700; font-size: 12px; }
-      .save-tag.success { background: #ecfdf5; color: #1f7a4d; border: 1px solid #b9ebcf; }
-      .save-tag.warning { background: #fff7ed; color: #ad5d00; border: 1px solid #f7d7a6; }
-      .save-tag.pending { background: #f3f4f6; color: #4b5563; border: 1px solid #dfe3ea; }
+      .tax-sheet { box-sizing: border-box; width: 100%; max-width: 820px; margin: 0 auto; background: #fff; color: #111; font-family: Arial, sans-serif; font-size: 10px; border: 1px solid #111; }
+      .tax-title { text-align: center; font-size: 16px; font-weight: 800; padding: 7px 0 6px; }
+      .tax-grid { display: grid; grid-template-columns: 50% 25% 25%; }
+      .tax-grid.meta-grid { grid-template-columns: 50% 25% 25%; }
+      .tax-cell { box-sizing: border-box; border-top: 1px solid #111; border-right: 1px solid #111; padding: 5px 7px; min-height: 24px; line-height: 1.25; }
+      .tax-cell:last-child { border-right: 0; }
+      .tax-cell.head { font-weight: 700; }
+      .tax-cell.party { min-height: 68px; }
+      .tax-cell.party-name { font-weight: 700; }
+      .items-grid { width: 100%; border-collapse: collapse; table-layout: fixed; border-top: 1px solid #111; }
+      .items-grid th, .items-grid td { border-right: 1px solid #111; border-bottom: 1px solid #111; padding: 5px 4px; vertical-align: top; }
+      .items-grid th { text-align: center; font-size: 9px; }
+      .items-grid td { height: 26px; }
+      .items-grid th:last-child, .items-grid td:last-child { border-right: 0; }
+      .items-grid tr:last-child td { border-bottom: 0; }
+      .items-grid .c1 { width: 5%; text-align: center; }
+      .items-grid .c2 { width: 43%; }
+      .items-grid .c3 { width: 10%; text-align: center; }
+      .items-grid .c4 { width: 11%; text-align: center; }
+      .items-grid .c5 { width: 10%; text-align: right; }
+      .items-grid .c6 { width: 7%; text-align: center; }
+      .items-grid .c7 { width: 7%; text-align: center; }
+      .items-grid .c8 { width: 7%; text-align: right; }
+      .items-body { height: 190px; }
+      .total-row td { height: 38px; border-top: 1px solid #111; vertical-align: middle; }
+      .words-grid { display: grid; grid-template-columns: 66% 34%; border-top: 1px solid #111; }
+      .words-cell { border-right: 1px solid #111; padding: 5px 7px; min-height: 56px; }
+      .words-cell:last-child { border-right: 0; }
+      .taxable-table { border-collapse: collapse; width: 100%; }
+      .taxable-table td { padding: 4px 6px; border-bottom: 1px solid #111; }
+      .taxable-table tr:last-child td { border-bottom: 0; font-weight: 800; }
+      .bottom-grid { display: grid; grid-template-columns: 50% 50%; border-top: 1px solid #111; min-height: 116px; }
+      .bottom-left { border-right: 1px solid #111; padding: 7px; }
+      .bottom-right { padding: 0; }
+      .bank-table { width: 100%; border-collapse: collapse; }
+      .bank-table td { padding: 4px 6px; vertical-align: top; }
+      .signature { height: 64px; border-top: 1px solid #111; text-align: right; padding: 6px 7px; }
+      .footer { text-align: center; font-size: 9px; padding: 6px; border-top: 1px solid #111; }
+      .save-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+      .save-tag { border: 1px solid #d1d5db; border-radius: 999px; padding: 7px 10px; font-size: 11px; font-weight: 700; }
       @media print {
-        @page { margin: 8mm; }
-        html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+        @page { size: A4; margin: 0; }
+        html, body { margin: 0 !important; background: #fff !important; }
         body * { visibility: hidden !important; }
         #billingPrintPreview, #billingPrintPreview * { visibility: visible !important; }
-        #billingPrintPreview {
-          position: absolute !important;
-          left: 0 !important;
-          top: 0 !important;
-          width: 100% !important;
-          max-width: none !important;
-          padding: 0 !important;
-          margin: 0 !important;
-          border: none !important;
-          background: #fff !important;
-          box-shadow: none !important;
-        }
-        .bill-sheet { box-shadow: none !important; border: none !important; border-radius: 0 !important; max-width: none !important; width: 100% !important; }
-        .bill-action-btn, .save-row { display: none !important; }
+        #billingPrintPreview { position: absolute; left: 0; top: 0; width: 210mm; padding: 5mm; margin: 0; border: 0; }
+        .bill-actions, .save-row { display: none !important; }
+        .tax-sheet { max-width: none; width: 200mm; }
+        .items-body { height: 165px; }
       }
     </style>
-    <div class="bill-sheet">
-      <div class="bill-head">
-        <div class="bill-head-meta">
-          <div class="bill-title">TAX INVOICE</div>
-          <div class="hsn-header">HSN: 8517</div>
+    <div class="bill-actions">
+      <button class="bill-action-btn" type="button" onclick="window.print()">Print</button>
+      <button class="bill-action-btn" type="button" onclick="saveCurrentBillAsPdf()">Save as PDF</button>
+      <button class="bill-action-btn primary" type="button" onclick="shareCurrentBill()">Share</button>
+    </div>
+    <div class="tax-sheet">
+      <div class="tax-title">TAX INVOICE</div>
+      <div class="tax-grid">
+        <div class="tax-cell party" style="grid-row:span 2">
+          <strong>SmartSwap.Store</strong><br>
+          B 1, Shop No. 3, Duggal Colony, Gate No. 1,<br>
+          Deoli Road, New Delhi - 110080<br>
+          GSTIN/UIN: 07ABCD1234F1Z5<br>
+          State Name: Delhi, Code: 07<br>
+          Contact: 8800477859<br>
+          Email: smartswap.store@gmail.com
         </div>
-        <div class="bill-actions">
-          <button class="bill-action-btn" type="button" onclick="window.print()">Print</button>
-          <button class="bill-action-btn" type="button" onclick="saveCurrentBillAsPdf()">Save as PDF</button>
-          <button class="bill-action-btn primary" type="button" onclick="navigator.share ? navigator.share({ title: 'SmartSwap Invoice', text: 'Invoice ${invoiceNumber}', url: location.href }) : alert('Share not supported in this browser.')">Share</button>
-        </div>
+        <div class="tax-cell head">Invoice No.<br><strong class="bill-no">${invoiceNumber}</strong></div>
+        <div class="tax-cell head">Dated<br><strong>${saleDate || '-'}</strong></div>
+        <div class="tax-cell">Delivery Note<br>${bill.deliveryNote || ''}</div>
+        <div class="tax-cell">Mode/Terms of Payment<br>${String(bill.paymentMethod || '').toUpperCase()}</div>
       </div>
-      <div class="shop-wrap">
-        <div>
-          <div class="shop-name">SmartSwap.Store</div>
-          <div class="shop-line">Shop No. 3, Duggal Colony Gate No. 1, Near Burger King, Deoli Main Road, New Delhi — 110080</div>
-          <div class="shop-line">GSTIN: 07ABCD1234F1Z5  |  Phone: +91 98111 22334  |  Email: hello@smartswap.store</div>
-        </div>
-        <div class="invoice-box">
-          <div class="small-label">Invoice no.</div>
-          <div class="bill-no">${invoiceNumber}</div>
-          <div class="date-box">Invoice date<br>${bill.saleDate || '02-09-2026'}</div>
-        </div>
+      <div class="tax-grid">
+        <div class="tax-cell party" style="grid-column:1/-1">Consignee (Ship to)<br><strong class="party-name">${bill.customerName || 'Cash'}</strong><br>${bill.customerAddress || ''}<br>State Name: Delhi, Code: 07</div>
       </div>
-      <div class="meta-divider"></div>
-      <div class="info-row">
-        <div>
-          <div class="label-tag">Bill to:</div>
-          <div class="customer-name">${bill.customerName || 'Rahul Sharma'}</div>
-          <div class="customer-address">${customerAddressText}<br>Contact: ${bill.customerPhone || '+91 98765 43210'}</div>
-        </div>
-        <div class="mode-block">
-          <div>
-            <div class="label-tag" style="text-align:right;">Payment mode</div>
-            <div style="display:flex; justify-content:flex-end; margin-top:6px;"><span class="payment-pill">${String(bill.paymentMethod || 'UPI').toUpperCase()}</span></div>
-          </div>
-        </div>
+      <div class="tax-grid" style="grid-template-columns:75% 25%">
+        <div class="tax-cell party">Buyer (Bill to)<br><strong class="party-name">${bill.customerName || 'Cash'}</strong><br>${bill.customerAddress || ''}<br>GSTIN: ${bill.customerGSTIN || '-'}<br>State Name: Delhi, Code: 07</div>
+        <div class="tax-cell">Destination<br>${bill.destination || ''}</div>
       </div>
-      <table class="items-table">
+      <table class="items-grid">
         <thead>
           <tr>
-            <th>#</th>
-            <th>Description</th>
-            <th>IMEI No.</th>
-            <th>Qty</th>
-            <th>Rate</th>
-            <th>Amount</th>
-            <th>CGST</th>
-            <th>SGST</th>
-            <th class="money-col">Final Amount</th>
+            <th class="c1">Sl.<br>No.</th>
+            <th class="c2">Description of Goods</th>
+            <th class="c3">HSN/SAC</th>
+            <th class="c4">Quantity</th>
+            <th class="c5">Rate</th>
+            <th class="c6">per</th>
+            <th class="c7">Disc.<br>%</th>
+            <th class="c8">Amount</th>
           </tr>
         </thead>
         <tbody>
-          ${invoiceItems.map((item, index) => {
-            const qty = Number(item.qty || bill.quantity || 1);
-            const lineRate = Number(item.rate || item.amount || 0);
-            const lineAmount = lineRate * qty;
-            const gst = Math.round(lineAmount * 0.18);
-            const cgstRow = Math.round(gst / 2);
-            const sgstRow = gst - cgstRow;
-            const finalAmount = lineAmount + gst;
-            const imeiValue = item.imei || bill.imei || '';
-            const description = item.description || item.model || 'Phone';
-            const refinedDescription = `${description}${description.toLowerCase().includes('iphone') || description.toLowerCase().includes('phone') ? '' : ' — Refurbished'}`;
-            return `
-              <tr>
-                <td>${index + 1}</td>
-                <td>${refinedDescription}</td>
-                <td>${imeiValue || '-'}</td>
-                <td>${qty}</td>
-                <td>${formatCurrency(lineRate)}</td>
-                <td>${formatCurrency(lineAmount)}</td>
-                <td>${formatCurrency(cgstRow)}</td>
-                <td>${formatCurrency(sgstRow)}</td>
-                <td class="money-col">${formatCurrency(finalAmount)}</td>
-              </tr>
-            `;
-          }).join('')}
+          ${invoiceLines.map((line, index) => `
+            <tr>
+              <td class="c1">${index + 1}</td>
+              <td class="c2"><strong>${line.item.description || line.item.model || 'Phone'}</strong>${line.item.imei ? `<br>IMEI: ${line.item.imei}` : ''}</td>
+              <td class="c3">${line.item.hsn || bill.hsn || '85171300'}</td>
+              <td class="c4">${line.qty} PCS</td>
+              <td class="c5">${formatCurrency(line.rate).replace('₹', '')}</td>
+              <td class="c6">PCS</td>
+              <td class="c7"></td>
+              <td class="c8">${formatCurrency(line.amount).replace('₹', '')}</td>
+            </tr>
+          `).join('')}
+          <tr class="items-body"><td colspan="8"></td></tr>
+          <tr class="total-row">
+            <td colspan="3"></td>
+            <td style="text-align:center"><strong>Total</strong></td>
+            <td colspan="2"></td>
+            <td style="text-align:center"><strong>${totalQty} PCS</strong></td>
+            <td style="text-align:right"><strong>₹ ${totalAmount.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong></td>
+          </tr>
         </tbody>
       </table>
-      <div class="notes-block">
-        <div class="amount-words">Amount in words:<br><strong>${amountInWords} rupees only</strong></div>
-        <div class="totals-box">
-          <div class="totals-table">
-            <div class="total-row"><span>Taxable value</span><strong>${formatCurrency(totals.taxableValue)}</strong></div>
-            <div class="total-row"><span>CGST @ 9%</span><strong>${formatCurrency(cgst)}</strong></div>
-            <div class="total-row"><span>SGST @ 9%</span><strong>${formatCurrency(sgst)}</strong></div>
-            <div class="total-row total"><span>Final amount</span><strong>${formatCurrency(totals.total)}</strong></div>
-          </div>
+      <div class="words-grid">
+        <div class="words-cell"><strong>Amount Chargeable (in words)</strong><br><strong>${amountInWords} Rupees Only</strong></div>
+        <div class="words-cell" style="text-align:right"><strong>E. &amp; O.E</strong><table class="taxable-table"><tr><td>Taxable Value</td></tr><tr><td>${totalAmount.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td></tr><tr><td>Total: ${totalAmount.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td></tr></table></div>
+      </div>
+      <div class="tax-cell" style="border-right:0">Tax Amount (in words): NIL</div>
+      <div class="bottom-grid">
+        <div class="bottom-left"><strong>Declaration</strong><br>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</div>
+        <div class="bottom-right">
+          <table class="bank-table">
+            <tr><td colspan="2"><strong>Company's Bank Details</strong></td></tr>
+            <tr><td>A/c Holder's Name</td><td>: SmartSwap.Store</td></tr>
+            <tr><td>Bank Name</td><td>: SVC CO-OPERATIVE BANK LTD</td></tr>
+            <tr><td>A/c No.</td><td>: 125004180000224</td></tr>
+            <tr><td>Branch &amp; IFSC Code</td><td>: NEHRU PLACE, NEW DELHI &amp; SVCB0000050</td></tr>
+          </table>
+          <div class="signature"><strong>for SmartSwap.Store</strong><br><br>Authorised Signatory</div>
         </div>
       </div>
-      <div class="terms-box">
-        <div class="terms-title">Terms & conditions</div>
-        <div class="terms-text">30-day warranty against manufacturing defects only. Physical or liquid damage not covered. IMEI verified and recorded at time of sale. Goods once sold will not be exchanged.<br><br><strong>Margin scheme note:</strong> Taxed under Rule 32(5), CGST Rules 2017. GST charged only on the dealer's margin, not the full sale value, since no ITC was claimed on purchase of this used phone.</div>
-      </div>
-      <div class="sign-box">Authorised signatory<br><strong>For SmartSwap.Store</strong></div>
-      <div class="save-row">
-        <span class="save-tag ${firebaseSaved ? 'success' : 'warning'}">${firebaseSaved ? '✓ Saved to Firebase' : '⚠ Firebase save failed'}</span>
-        <span class="save-tag ${localSaved ? 'success' : 'warning'}">${localSaved ? '✓ Backed up on PC' : '⚠ PC backup failed'}</span>
-        <span class="save-tag ${driveSaved ? 'success' : 'pending'}">${driveSaved ? '✓ Copied to Drive + emailed to admin' : '⏳ Drive + Gmail pending'}</span>
-      </div>
+      <div class="footer"><strong>SUBJECT TO DELHI JURISDICTION</strong><br>This is a Computer Generated Invoice</div>
+    </div>
+    <div class="save-row">
+      <span class="save-tag">${firebaseSaved ? '✓ Saved to Firebase' : '⚠ Firebase save failed'}</span>
+      <span class="save-tag">${localSaved ? '✓ Backed up on PC' : '⚠ PC backup failed'}</span>
+      <span class="save-tag">${driveSaved ? '✓ Copied to Drive' : '⏳ Drive + Gmail pending'}</span>
     </div>
   `;
 }
@@ -818,15 +783,60 @@ function printCurrentBill(){
 function saveCurrentBillAsPdf(){
   const preview = document.getElementById('billingPrintPreview');
   if (!preview || !preview.innerHTML.trim()) return;
-  const printableHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>SmartSwap Invoice</title><style>@page{size:A4;margin:12mm} body{font-family:Arial,sans-serif;background:#f5f5f5;padding:24px;margin:0;} .invoice-wrap{max-width:820px;margin:0 auto;background:#fff;padding:18px;} </style></head><body><div class="invoice-wrap">${preview.innerHTML}</div></body></html>`;
-  const blob = new Blob([printableHtml], { type: 'text/html' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  const billCode = String(document.querySelector('#billingPrintPreview .bill-no')?.textContent || '001').replace(/\s+/g, '-');
-  link.download = `SmartSwap_${billCode}_invoice.html`;
-  link.click();
-  URL.revokeObjectURL(url);
+  const previousTitle = document.title;
+  document.title = `SmartSwap_${String(preview.querySelector('.bill-no')?.textContent || 'invoice').trim()}_invoice`;
+  window.print();
+  setTimeout(() => { document.title = previousTitle; }, 300);
+}
+
+async function shareCurrentBill(){
+  const preview = document.getElementById('billingPrintPreview');
+  if (!preview || !preview.innerHTML.trim()) {
+    window.alert('Save or open a bill before sharing.');
+    return;
+  }
+  const billNo = preview.querySelector('.bill-no')?.textContent?.trim() || 'invoice';
+  const customer = preview.querySelector('.party-name')?.textContent?.trim() || 'Customer';
+  const amountCell = preview.querySelector('.total-row td:last-child')?.textContent?.trim() || '';
+  const amount = amountCell || preview.textContent.match(/Total:\s*([0-9,.]+)/)?.[1] || '';
+  const shareText = `SmartSwap.Store Invoice ${billNo}\nBuyer: ${customer}\nAmount: ${amount}`;
+
+  try {
+    const invoice = preview.cloneNode(true);
+    invoice.querySelector('.bill-actions')?.remove();
+    invoice.querySelector('.save-row')?.remove();
+    const printableHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>SmartSwap Invoice ${billNo}</title></head><body>${invoice.innerHTML}</body></html>`;
+    const file = new File([printableHtml], `SmartSwap_${billNo}_invoice.html`, { type: 'text/html' });
+    const canShareFiles = navigator.canShare ? navigator.canShare({ files: [file] }) : false;
+
+    if (navigator.share && canShareFiles) {
+      await navigator.share({
+        title: `SmartSwap Invoice ${billNo}`,
+        text: shareText,
+        files: [file]
+      });
+      return;
+    }
+    if (navigator.share) {
+      await navigator.share({
+        title: `SmartSwap Invoice ${billNo}`,
+        text: shareText
+      });
+      return;
+    }
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+  }
+
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(shareText);
+    }
+  } catch (error) {
+    console.error('Could not copy bill details', error);
+  }
+
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${shareText}\n\nTo attach the invoice, use Save as PDF first and add the PDF in WhatsApp.`)}`, '_blank', 'noopener,noreferrer');
 }
 function downloadBillBackup(){
   const bills = readBills();
@@ -850,21 +860,91 @@ function setupInventory(){
   const form = document.getElementById('inventoryForm');
   if(!form) return;
   const fields = form.elements;
+  const saveStatus = document.getElementById('inventorySaveStatus');
+  const announceInventorySave = synced => {
+    if (!saveStatus) return;
+    saveStatus.hidden = false;
+    saveStatus.className = `inventory-save-status ${synced ? 'ok' : 'err'}`;
+    saveStatus.textContent = synced
+      ? 'Inventory saved to the website and this browser.'
+      : 'Inventory saved only in this browser because website sync is unavailable.';
+  };
+  const persistInventory = async items => {
+    try {
+      const synced = await saveInventory(items) === true;
+      announceInventorySave(synced);
+      window.dispatchEvent(new Event('swapio:inventory-updated'));
+      return synced;
+    } catch (error) {
+      console.error('Inventory cloud sync failed', error);
+      if (saveStatus) {
+        saveStatus.hidden = false;
+        saveStatus.className = 'inventory-save-status err';
+        saveStatus.textContent = 'Inventory save failed. Check browser storage, your connection, and Firebase permissions.';
+      }
+      window.dispatchEvent(new Event('swapio:inventory-updated'));
+      return false;
+    }
+  };
   const reset = () => { form.reset(); fields.inventoryIndex.value = ''; form.querySelector('button[type="submit"]').textContent = 'Add inventory'; document.getElementById('cancelInventoryEdit').hidden = true; };
-  form.addEventListener('submit', event => { event.preventDefault(); const data = Object.fromEntries(new FormData(form).entries()); const index = data.inventoryIndex; delete data.inventoryIndex; const items = readInventory(); if(index === '') items.unshift(data); else items[Number(index)] = data; saveInventory(items); reset(); renderInventory(); downloadInventoryCsv(); });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const index = data.inventoryIndex;
+    delete data.inventoryIndex;
+    const items = readInventory();
+    if(index === '') items.unshift(data);
+    else items[Number(index)] = data;
+    await persistInventory(items);
+    reset();
+    renderInventory();
+    renderFinanceDashboard();
+  });
   document.getElementById('cancelInventoryEdit').addEventListener('click', reset);
-  document.getElementById('inventoryList').addEventListener('click', event => {
+  document.getElementById('inventoryList').addEventListener('click', async event => {
     const edit = event.target.closest('[data-edit-inventory]');
     const returned = event.target.closest('[data-return-inventory]');
     const remove = event.target.closest('[data-delete-inventory]');
     const items = readInventory();
     if(edit){ const item = items[Number(edit.dataset.editInventory)]; Object.keys(item).forEach(key => { if(fields[key]) fields[key].value = item[key]; }); fields.inventoryIndex.value = edit.dataset.editInventory; form.querySelector('button[type="submit"]').textContent = 'Update inventory'; document.getElementById('cancelInventoryEdit').hidden = false; form.scrollIntoView({behavior:'smooth', block:'center'}); }
-    if(returned){ const item = items[Number(returned.dataset.returnInventory)]; const reason = window.prompt('Return reason?'); if(!reason) return; const returnDate = new Date().toISOString().slice(0, 10); item.status = 'returned'; saveInventory(items); const returns = readReturns(); returns.unshift({model:item.model, customer:item.buyer || '', buyDate:item.purchaseDate || '', returnDate, reason, notes:'Linked from inventory'}); saveReturns(returns); renderInventory(); renderReturns(); renderFinanceDashboard(); downloadInventoryCsv(); }
-    if(remove){ const index = Number(remove.dataset.deleteInventory); if(!window.confirm(`Remove "${items[index].model}" from inventory?`)) return; items.splice(index, 1); saveInventory(items); renderInventory(); renderFinanceDashboard(); }
+    if(returned){ const item = items[Number(returned.dataset.returnInventory)]; const reason = window.prompt('Return reason?'); if(!reason) return; const returnDate = new Date().toISOString().slice(0, 10); item.status = 'returned'; await persistInventory(items); const returns = readReturns(); returns.unshift({model:item.model, customer:item.buyer || '', buyDate:item.purchaseDate || '', returnDate, reason, notes:'Linked from inventory'}); saveReturns(returns); renderInventory(); renderReturns(); renderFinanceDashboard(); }
+    if(remove){ const index = Number(remove.dataset.deleteInventory); if(!window.confirm(`Remove "${items[index].model}" from inventory?`)) return; items.splice(index, 1); await persistInventory(items); renderInventory(); renderFinanceDashboard(); }
   });
   document.getElementById('exportInventory').addEventListener('click', downloadInventoryCsv);
   document.getElementById('exportReturns').addEventListener('click', downloadReturnsCsv);
-  document.getElementById('importInventory').addEventListener('change', event => { const file = event.target.files[0]; if(!file) return; const reader = new FileReader(); reader.onload = () => { const lines = String(reader.result).trim().split(/\r?\n/); const columns = parseCsvLine(lines.shift()); const imported = lines.filter(Boolean).map(line => Object.fromEntries(parseCsvLine(line).map((value, index) => [columns[index], value]))); saveInventory([...imported, ...readInventory()]); renderInventory(); renderFinanceDashboard(); downloadInventoryCsv(); event.target.value = ''; }; reader.readAsText(file); });
+  document.getElementById('importInventory').addEventListener('change', event => {
+    const file = event.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const lines = String(reader.result || '').trim().split(/\r?\n/);
+        const columns = parseCsvLine(lines.shift() || '');
+        if (!columns.includes('model')) throw new Error('The CSV must include a model column.');
+        const imported = lines.filter(Boolean).map(line => Object.fromEntries(parseCsvLine(line).map((value, index) => [columns[index], value])));
+        await persistInventory([...imported, ...readInventory()]);
+        renderInventory();
+        renderFinanceDashboard();
+        event.target.value = '';
+      } catch (error) {
+        console.error('Inventory CSV import failed', error);
+        if (saveStatus) {
+          saveStatus.hidden = false;
+          saveStatus.className = 'inventory-save-status err';
+          saveStatus.textContent = `Could not import inventory CSV: ${error.message}`;
+        }
+      }
+    };
+    reader.onerror = () => {
+      console.error('Could not read selected inventory CSV', reader.error);
+      if (saveStatus) {
+        saveStatus.hidden = false;
+        saveStatus.className = 'inventory-save-status err';
+        saveStatus.textContent = 'Could not read the selected CSV file.';
+      }
+    };
+    reader.readAsText(file);
+  });
   seedInventory();
   renderInventory();
   renderReturns();
@@ -1976,20 +2056,36 @@ function setupAdmin(){
   function normalizeModelName(value){
     return String(value || '').trim().replace(/\s+/g, ' ');
   }
+  function findAvailableBillingItem(model, imei, excludedIndexes = []){
+    const normalizedModel = normalizeModelName(model);
+    const normalizedImei = String(imei || '').trim().toLowerCase();
+    const inventory = readInventory();
+    return inventory.findIndex((entry, index) =>
+      !excludedIndexes.includes(index) &&
+      normalizeModelName(entry.model) === normalizedModel &&
+      String(entry.status || 'in-stock').toLowerCase() === 'in-stock' &&
+      (!normalizedImei || !entry.imei || String(entry.imei).trim().toLowerCase() === normalizedImei)
+    );
+  }
   function readDraftBillingItemFromForm(){
     const model = normalizeModelName(billingForm.model.value);
     const quantity = Number(billingForm.quantity.value || 1);
     const salePrice = Number(billingForm.salePrice.value || 0);
     const imei = String(billingForm.imei.value || '').trim();
-    if (!model || !imei || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(salePrice) || salePrice <= 0) {
+    if (!model || !imei || quantity !== 1 || !Number.isFinite(salePrice) || salePrice <= 0) {
       return null;
     }
+    const excludedIndexes = billingDraftItems.map(item => item.inventoryIndex).filter(Number.isInteger);
+    const inventoryIndex = findAvailableBillingItem(model, imei, excludedIndexes);
+    if (inventoryIndex < 0) return null;
     return {
       model,
       imei,
       qty: quantity,
       rate: salePrice,
-      amount: salePrice * quantity
+      amount: salePrice * quantity,
+      inventoryIndex,
+      hsn: String(billingForm.hsn?.value || '85171300').trim()
     };
   }
   function renderBillingDraftItems(){
@@ -2036,25 +2132,18 @@ function setupAdmin(){
   }
   function populateBillingModelOptions(){
     const inventory = readInventory();
-    const allModels = [...new Set(
+    const modelNames = [...new Set(
       inventory
-        .filter(item => item.model)
+        .filter(item => item.model && String(item.status || 'in-stock').toLowerCase() === 'in-stock')
         .map(item => String(item.model).trim())
         .filter(Boolean)
     )].sort();
-    const activeModels = [...new Set(
-      inventory
-        .filter(item => item.model && !['sold', 'returned'].includes(String(item.status || 'in-stock').toLowerCase()))
-        .map(item => String(item.model).trim())
-        .filter(Boolean)
-    )].sort();
-    const modelNames = activeModels.length ? activeModels : allModels;
     const select = document.getElementById('billingModelInput');
     if (!select) return;
-    select.innerHTML = '<option value="">Select available inventory phone</option>' + modelNames.map(model => `<option value="${model}">${model}</option>`).join('');
-    if (!select.value && modelNames[0]) {
-      select.value = modelNames[0];
-    }
+    const selectedModel = select.value;
+    select.innerHTML = '<option value="">Select in-stock inventory phone</option>' + modelNames.map(model => `<option value="${model}">${model}</option>`).join('');
+    if (modelNames.includes(selectedModel)) select.value = selectedModel;
+    if (!modelNames.length) select.innerHTML = '<option value="">No phones currently in stock</option>';
     const billNumberField = document.getElementById('billingBillNumber');
     if (billNumberField && !billNumberField.value) {
       generateNextBillNumber().then(next => {
@@ -2062,10 +2151,19 @@ function setupAdmin(){
       });
     }
   }
+  window.addEventListener('swapio:inventory-updated', populateBillingModelOptions);
+  document.getElementById('billingModelInput').addEventListener('change', event => {
+    const model = normalizeModelName(event.currentTarget.value);
+    if (!model) return;
+    const excludedIndexes = billingDraftItems.map(item => item.inventoryIndex).filter(Number.isInteger);
+    const inventoryIndex = findAvailableBillingItem(model, '', excludedIndexes);
+    const item = inventoryIndex >= 0 ? readInventory()[inventoryIndex] : null;
+    billingForm.imei.value = item?.imei || '';
+  });
   document.getElementById('addBillingItem').addEventListener('click', () => {
     const item = readDraftBillingItemFromForm();
     if (!item) {
-      window.alert('Please select a model, enter a valid IMEI, quantity, and sold price before adding it.');
+      window.alert('Select an in-stock inventory phone, use its recorded IMEI, and enter quantity 1 and a valid sold price.');
       return;
     }
     billingDraftItems.push(item);
@@ -2107,12 +2205,40 @@ function setupAdmin(){
 
     const inventory = readInventory();
     const bills = readBills();
+    const editedBill = billingEditIndex.value !== '' ? bills[Number(billingEditIndex.value)] : null;
+    const editingBillNumber = editedBill?.billNumber || '';
+    const resolvedInventoryIndexes = [];
+    for (const item of draftItems) {
+      if (Number(item.qty) !== 1) {
+        window.alert('Each inventory phone is billed as one unit. Add each phone as a separate item.');
+        return;
+      }
+      const normalizedImei = String(item.imei || '').trim().toLowerCase();
+      const index = inventory.findIndex((entry, entryIndex) =>
+        !resolvedInventoryIndexes.includes(entryIndex) &&
+        normalizeModelName(entry.model) === normalizeModelName(item.model) &&
+        (
+          String(entry.status || 'in-stock').toLowerCase() === 'in-stock' ||
+          (editingBillNumber && String(entry.status || '').toLowerCase() === 'sold' && entry.billNumber === editingBillNumber)
+        ) &&
+        (!entry.imei || String(entry.imei).trim().toLowerCase() === normalizedImei)
+      );
+      if (index < 0) {
+        window.alert(`"${item.model}" with this IMEI is not available in inventory. Only in-stock inventory phones can be billed.`);
+        return;
+      }
+      resolvedInventoryIndexes.push(index);
+    }
     const nextNumber = await generateNextBillNumber();
     const normalized = {
       billNumber: billingEditIndex.value !== '' ? (bills[Number(billingEditIndex.value)]?.billNumber || nextNumber) : nextNumber,
       customerName: data.customerName,
       customerPhone: data.customerPhone || '',
       customerAddress: data.customerAddress || '',
+      customerGSTIN: data.customerGSTIN || '',
+      hsn: data.hsn || '85171300',
+      deliveryNote: data.deliveryNote || '',
+      destination: data.destination || '',
       paymentMethod: data.paymentMethod,
       saleDate: data.saleDate,
       notes: data.notes || '',
@@ -2123,6 +2249,7 @@ function setupAdmin(){
         qty: item.qty,
         rate: item.rate,
         amount: item.amount,
+        hsn: item.hsn || data.hsn || '85171300',
         description: item.model
       })),
       model: draftItems[0].model,
@@ -2133,16 +2260,21 @@ function setupAdmin(){
       saveStatus: { firebase: true, local: true, drive: false }
     };
 
-    draftItems.forEach(item => {
-      const targetItem = inventory.find(entry =>
-        normalizeModelName(entry.model) === normalizeModelName(item.model) &&
-        !['sold', 'returned'].includes(String(entry.status || 'in-stock').toLowerCase())
-      ) || inventory.find(entry => normalizeModelName(entry.model) === normalizeModelName(item.model));
-
-      if (!targetItem) {
-        throw new Error(`Model not available in inventory: ${item.model}`);
-      }
-
+    if (editingBillNumber) {
+      inventory.forEach((entry, index) => {
+        if (entry.billNumber === editingBillNumber && !resolvedInventoryIndexes.includes(index)) {
+          entry.status = 'in-stock';
+          entry.salePrice = '';
+          entry.paymentMethod = '';
+          entry.saleDate = '';
+          entry.buyer = '';
+          entry.buyerPhone = '';
+          entry.billNumber = '';
+        }
+      });
+    }
+    draftItems.forEach((item, index) => {
+      const targetItem = inventory[resolvedInventoryIndexes[index]];
       targetItem.status = 'sold';
       targetItem.salePrice = item.rate;
       targetItem.paymentMethod = data.paymentMethod;
@@ -2162,19 +2294,30 @@ function setupAdmin(){
       bills.unshift(normalized);
     }
 
-    let firebaseSaved = true;
+    let billSaved = false;
     try {
-      await saveBills(bills);
+      billSaved = await saveBills(bills) === true;
     } catch (error) {
       console.error('Bill save failed to Firebase/local storage', error);
-      firebaseSaved = false;
     }
 
+    let inventorySaved = false;
+    try {
+      inventorySaved = await saveInventory(inventory) === true;
+    } catch (error) {
+      console.error('Inventory save failed after billing', error);
+    }
+
+    const firebaseSaved = billSaved && inventorySaved;
+    normalized.saveStatus = { firebase: firebaseSaved, local: true, drive: false };
     if (!firebaseSaved) {
-      normalized.saveStatus = { firebase: false, local: true, drive: false };
+      try {
+        await saveBills(bills);
+      } catch (error) {
+        console.error('Could not sync bill save status to Firebase', error);
+      }
     }
 
-    saveInventory(inventory);
     renderBillingLedger();
     renderInventory();
     renderFinanceDashboard();
@@ -2215,7 +2358,11 @@ function setupAdmin(){
       document.getElementById('billingBillNumber').value = formatInvoiceNumberDisplay(bill.billNumber || '');
       billingForm.customerName.value = bill.customerName || '';
       billingForm.customerPhone.value = bill.customerPhone || '';
-      billingForm.customerAddress.value = bill.customerAddress || '';
+      if (billingForm.customerAddress) billingForm.customerAddress.value = bill.customerAddress || '';
+      if (billingForm.customerGSTIN) billingForm.customerGSTIN.value = bill.customerGSTIN || '';
+      if (billingForm.hsn) billingForm.hsn.value = bill.hsn || bill.items?.[0]?.hsn || '85171300';
+      if (billingForm.deliveryNote) billingForm.deliveryNote.value = bill.deliveryNote || '';
+      if (billingForm.destination) billingForm.destination.value = bill.destination || '';
       if (billingForm.deliveryAddress) billingForm.deliveryAddress.value = '';
       billingForm.paymentMethod.value = bill.paymentMethod || '';
       billingForm.saleDate.value = bill.saleDate || '';
@@ -2224,6 +2371,24 @@ function setupAdmin(){
       billingForm.quantity.value = bill.quantity || 1;
       billingForm.salePrice.value = bill.salePrice || '';
       billingForm.notes.value = bill.notes || '';
+      billingDraftItems.length = 0;
+      const editItems = Array.isArray(bill.items) && bill.items.length ? bill.items : [{
+        model: bill.model || '',
+        imei: bill.imei || '',
+        qty: bill.quantity || 1,
+        rate: bill.salePrice || 0,
+        amount: bill.salePrice || 0,
+        hsn: bill.hsn || '85171300'
+      }];
+      editItems.forEach(item => billingDraftItems.push({
+        model: item.model || bill.model || '',
+        imei: item.imei || bill.imei || '',
+        qty: Number(item.qty || 1),
+        rate: Number(item.rate || item.amount || 0),
+        amount: Number(item.amount || (item.rate || 0) * (item.qty || 1)),
+        hsn: item.hsn || bill.hsn || '85171300'
+      }));
+      renderBillingDraftItems();
       billingEditIndex.value = String(edit.dataset.editBill);
       document.getElementById('cancelBillingEdit').hidden = false;
       billingForm.scrollIntoView({behavior:'smooth', block:'center'});
@@ -2232,9 +2397,22 @@ function setupAdmin(){
     if (remove) {
       const billToDelete = bills[Number(remove.dataset.deleteBill)];
       const inventory = readInventory();
-      if (billToDelete && billToDelete.model) {
-        const item = inventory.find(entry => normalizeModelName(entry.model) === normalizeModelName(billToDelete.model) && entry.status === 'sold' && (entry.buyer || '') === (billToDelete.customerName || ''));
-        if (item) {
+      if (billToDelete) {
+        const billItems = Array.isArray(billToDelete.items) && billToDelete.items.length
+          ? billToDelete.items
+          : [{ model: billToDelete.model, imei: billToDelete.imei }];
+        const restoredItems = inventory.filter(entry =>
+          String(entry.status || '').toLowerCase() === 'sold' &&
+          (
+            (billToDelete.billNumber && entry.billNumber === billToDelete.billNumber) ||
+            billItems.some(item =>
+              normalizeModelName(entry.model) === normalizeModelName(item.model) &&
+              (entry.buyer || '') === (billToDelete.customerName || '') &&
+              (!item.imei || String(entry.imei || '').trim() === String(item.imei).trim())
+            )
+          )
+        );
+        restoredItems.forEach(item => {
           item.status = 'in-stock';
           item.salePrice = '';
           item.paymentMethod = '';
@@ -2243,8 +2421,8 @@ function setupAdmin(){
           item.buyerPhone = '';
           item.buyerAddress = '';
           item.billNumber = '';
-          saveInventory(inventory);
-        }
+        });
+        if (restoredItems.length) saveInventory(inventory);
       }
       bills.splice(Number(remove.dataset.deleteBill), 1);
       saveBills(bills);
